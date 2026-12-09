@@ -27,11 +27,7 @@ jobs:
           global-json-file: global.json
       - uses: actions/configure-pages@v5
       - name: Test
-        shell: bash
-        run: |
-          if [ -f tests/NaughtyCommits.Tests/NaughtyCommits.Tests.csproj ]; then
-            dotnet test tests/NaughtyCommits.Tests/NaughtyCommits.Tests.csproj -c Release
-          fi
+        run: dotnet test tests/NaughtyCommits.Tests/NaughtyCommits.Tests.csproj -c Release
       - name: Publish
         run: |
           dotnet publish NaughtyCommits.csproj -c Release -o artifacts/publish

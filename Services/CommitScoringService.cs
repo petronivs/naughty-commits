@@ -51,7 +51,7 @@ public sealed class CommitScoringService : ICommitScoringService
             var badReasons = reasons.Where(r => r is not "Descriptive message" and not "Conventional commit prefix").ToArray();
             var comment = badReasons.Length == 0
                 ? "A legible offering. Krampus reluctantly returns the ribbon."
-                : $"The ledger records {string.Join("; ", badReasons).ToLowerInvariant()}. A small bell tolls.";
+                : $"The ledger records {badReasons[0].ToLowerInvariant()}. A small bell tolls.";
             scored.Add(new(commit, points, reasons, comment));
         }
         var total = scored.Count == 0 ? 0 : (int)Math.Round(scored.Average(c => c.NaughtyPoints), MidpointRounding.AwayFromZero);

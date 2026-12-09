@@ -27,6 +27,28 @@ The source base path and service worker target `/naughty-commits/`. Published
 fingerprinted assets are never patched; only `index.html` is copied to `404.html`.
 The development worker deliberately does not enable offline caching.
 
+### Browser smoke test
+
+The optional Playwright check exercises the live demo, desktop/mobile layout,
+offline reload and deep navigation, callback cleanup, and a real no-key audit.
+
+```sh
+npm install --prefix artifacts/browser --no-save playwright
+PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" artifacts/browser/node_modules/.bin/playwright install chromium
+mkdir -p artifacts/browser-runtime
+TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" REQUIRE_REAL_DATA=1 node tests/browser-smoke.cjs
+```
+
+Set `APP_URL` to test another published instance with the same base path.
+`REQUIRE_REAL_DATA=1` requires GitHub success; omit it to permit a typed rate-limit
+or offline error. Browser artifacts/screenshots stay in ignored `artifacts/`.
+
+Release verification: 75 unit cases and Release publish pass. Headless Chromium
+verified a real public GitHub audit without a key, zero-network demo, mobile
+layout, offline reload/navigation, callback cleanup, and no PWA installability
+errors. OpenRouter inference uses mocked HTTP tests; live inference, a real OAuth
+exchange, and OS-level app installation have not been verified.
+
 ## Privacy and limits
 
 - GitHub requests are public and unauthenticated: latest 50 matching commits,
@@ -34,14 +56,20 @@ The development worker deliberately does not enable offline caching.
   indexing, empty histories, network failures and public API rate limits apply.
 - Deterministic local scoring is entertainment, not a judgment of developer
   quality. Merge commits are excluded and author-local time is preserved.
+  Each commit starts at 10: vague wording +25, under ten characters +20,
+  consecutive near-duplicate +20, CAPS +15, profanity +20, local midnight–04:59
+  +10, descriptive subject −15, conventional prefix −10. Only first lines count.
+  Per-commit scores are clamped to 0–100, then averaged and rounded away from
+  zero at midpoints. Worst-three ties preserve input order.
 - Optional AI sends the username and at most three selected public commit
   messages to **OpenRouter**. Enable it only if comfortable with OpenRouter and
   the selected model provider receiving that data. Without AI, a built-in roast
   is available. The fictional demo never needs network/API credentials.
 - OpenRouter sign-in is optional PKCE OAuth, not GitHub login. A pasted or OAuth
   API key is stored in browser `sessionStorage` only, not localStorage or source.
-  Settings/reports are session-scoped. Closing the browser session removes its
-  credentials; clearing the key disconnects it. Browser storage restrictions
+  Settings and credentials use tab-scoped sessionStorage; report caching is
+  in memory and resets on page reload. Closing the tab ends its credential
+  session; clearing the key disconnects it. Browser storage restrictions
   can prevent sign-in. Only `openrouter/free` and `:free` model IDs are accepted;
   provider quotas and availability still apply.
 - The PWA caches app/runtime files, not GitHub/OpenRouter API responses or auth

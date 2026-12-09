@@ -1,4 +1,8 @@
+const scoreAnimations = new WeakMap();
+
 export function revealVerdict(scoreElement, stampElement, score) {
+    const previous = scoreAnimations.get(scoreElement);
+    if (previous) cancelAnimationFrame(previous);
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const start = performance.now();
     const duration = 800;
@@ -6,9 +10,10 @@ export function revealVerdict(scoreElement, stampElement, score) {
         if (!scoreElement.isConnected) return;
         const progress = Math.min(1, (now - start) / duration);
         scoreElement.textContent = Math.round(score * (1 - Math.pow(1 - progress, 3))).toString();
-        if (progress < 1) requestAnimationFrame(tick);
+        if (progress < 1) scoreAnimations.set(scoreElement, requestAnimationFrame(tick));
+        else scoreAnimations.delete(scoreElement);
     }
-    requestAnimationFrame(tick);
+    scoreAnimations.set(scoreElement, requestAnimationFrame(tick));
     if (typeof stampElement.animate === "function") {
         stampElement.animate([
             { opacity: 0, transform: "scale(1.12) rotate(-3deg)" },

@@ -65,7 +65,7 @@
         <div class="verdict-main">
             <div class="score-block">
                 <p class="eyebrow">Naughty score</p>
-                <div class="score" aria-label="@($"{Math.Clamp(result.Score.Score, 0, 100)} out of 100 naughty points")"><span @ref="scoreElement" aria-hidden="true">@Math.Clamp(result.Score.Score, 0, 100)</span><small aria-hidden="true">/100</small></div>
+                <div class="score" role="img" aria-label="@($"{Math.Clamp(result.Score.Score, 0, 100)} out of 100 naughty points")"><span @ref="scoreElement" aria-hidden="true">@Math.Clamp(result.Score.Score, 0, 100)</span><small aria-hidden="true">/100</small></div>
                 <div class="score-track" aria-hidden="true"><span style="@($"width:{Math.Clamp(result.Score.Score, 0, 100)}%")"></span></div>
                 <p class="fine-print">@result.Score.EvaluatedCommitCount non-merge commits weighed</p>
             </div>
@@ -104,7 +104,7 @@
     </section>
 }
 
-<details class="settings panel" open="@settingsOpen" @ontoggle="OnSettingsToggle">
+<details class="settings panel" open="@settingsOpen">
     <summary><span><span aria-hidden="true">⚙</span> The optional dark arts <span class="summary-note">AI roast settings</span></span><span class="settings-state">@(hasApiKey ? "Key connected" : "No key required")</span></summary>
     <div class="settings-content">
         <p>The ordinary tribunal is entirely free of artificial intelligence. For a more personal scolding, bring an OpenRouter key or sign in with OpenRouter. <strong>Never a GitHub key.</strong></p>
@@ -141,7 +141,7 @@
     private string? auditNotice, settingsNotice, shareNotice;
     private AuditReport? report;
     private AuditError? auditError;
-    private bool prefillApplied, isAuditing, isSharing, settingsBusy, settingsOpen, hasApiKey, useAi, fromCache, animateVerdict, lastWasDemo;
+    private bool prefillApplied, isAuditing, isSharing, settingsBusy, settingsOpen, hasApiKey, useAi, fromCache, animateVerdict, lastWasDemo, forceRefreshNextAudit;
     private string lastUsername = "";
     private int loadingIndex;
     private static readonly string[] LoadingLines = ["Krampus is reading your force-pushes…", "Counting the lumps of technical debt…", "Consulting the ancient git blame…", "Weighing your excuses against the evidence…"];
@@ -227,13 +227,14 @@
         var rotation = RotateLoadingAsync(cancellation.Token);
         try
         {
-            var result = await Audits.AuditAsync(new AuditRequest(submittedUsername, demo, forceRefresh), cancellation.Token);
+            var result = await Audits.AuditAsync(new AuditRequest(submittedUsername, demo, forceRefresh || (!demo && forceRefreshNextAudit)), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (result.IsSuccess)
             {
                 report = result.Report;
                 fromCache = result.FromCache;
                 animateVerdict = true;
+                if (!demo) forceRefreshNextAudit = false;
             }
             else auditError = result.Error ?? new AuditError(AuditErrorKind.Unexpected, "The ledger returned no verdict. Please try again.");
         }
@@ -293,6 +294,7 @@
         await WithSettingsAsync(async () => {
             await Auth.SetApiKeyAsync(key, lifetime.Token);
             hasApiKey = !string.IsNullOrWhiteSpace(await Auth.GetApiKeyAsync(lifetime.Token));
+            forceRefreshNextAudit = true;
             settingsNotice = hasApiKey ? "Key saved for this tab only. Enable AI and save preferences to use it." : "The key was not saved. Check browser session storage permissions.";
         });
     }
@@ -308,6 +310,7 @@
         await WithSettingsAsync(async () => {
             await Auth.SaveSettingsAsync(new AuditSettings(useAi, model), lifetime.Token);
             aiModel = model;
+            forceRefreshNextAudit = true;
             settingsNotice = useAi && !hasApiKey ? "Preferences saved. Add an OpenRouter key for AI; until then, Krampus uses the built-in roast." : "Preferences saved. They apply to your next real audit. The demo always stays offline.";
         });
     }
@@ -321,8 +324,10 @@
         apiKeyInput = "";
         await Auth.SetApiKeyAsync(null, lifetime.Token);
         hasApiKey = false;
-        await Auth.SaveSettingsAsync(new AuditSettings(false, aiModel.Trim() == "openrouter/free" || (aiModel.Trim().Length > 5 && !aiModel.Any(char.IsWhiteSpace) && aiModel.EndsWith(":free", StringComparison.Ordinal)) ? aiModel.Trim() : "openrouter/free"), lifetime.Token);
         useAi = false;
+        forceRefreshNextAudit = true;
+        await Auth.SaveSettingsAsync(new AuditSettings(false), lifetime.Token);
+        aiModel = "openrouter/free";
         settingsNotice = "Disconnected. The saved key is removed and AI is disabled.";
     });
 
@@ -337,7 +342,6 @@
         finally { settingsBusy = false; }
     }
 
-    private void OnSettingsToggle(EventArgs _) { }
     private static string ShortSha(string sha) => sha[..Math.Min(7, sha.Length)];
     private static string? SafeGitHubUrl(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http") && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(uri.UserInfo) && uri.IsDefaultPort ? uri.AbsoluteUri : null;
