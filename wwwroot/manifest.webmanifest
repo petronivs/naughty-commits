@@ -1,0 +1,24 @@
+{
+  "name": "Naughty Commits — Krampus Commit Audit",
+  "short_name": "Naughty Commits",
+  "description": "A playful public GitHub commit audit. Fictional demo works offline.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101312",
+  "theme_color": "#101312",
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    },
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    }
+  ]
+}

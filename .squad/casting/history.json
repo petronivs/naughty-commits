@@ -1,0 +1,52 @@
+{
+  "assignment_cast_snapshots": {
+    "cli-cast-r2-2026-12-09T23:36:22.193Z": {
+      "created_at": "2026-12-09T23:36:22.193Z",
+      "agents": [
+        "lead"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r3-2026-12-09T23:36:22.490Z": {
+      "created_at": "2026-12-09T23:36:22.490Z",
+      "agents": [
+        "frontend"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r4-2026-12-09T23:36:22.754Z": {
+      "created_at": "2026-12-09T23:36:22.754Z",
+      "agents": [
+        "services"
+      ],
+      "universe": "cli-cast"
+    },
+    "cli-cast-r5-2026-12-09T23:36:23.013Z": {
+      "created_at": "2026-12-09T23:36:23.013Z",
+      "agents": [
+        "quality-deploy"
+      ],
+      "universe": "cli-cast"
+    }
+  },
+  "universe_usage_history": [
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T23:36:22.193Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T23:36:22.490Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T23:36:22.754Z"
+    },
+    {
+      "universe": "cli-cast",
+      "used_at": "2026-12-09T23:36:23.013Z"
+    }
+  ],
+  "transaction_id": "51973551-198f-4816-9f41-7e5e71631016",
+  "registry_revision": 5
+}

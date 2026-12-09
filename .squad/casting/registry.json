@@ -1,0 +1,45 @@
+{
+  "schema": "squad-agent-provenance/v1",
+  "schema_version": 1,
+  "revision": 5,
+  "generated_at": "2026-12-09T23:36:23.013Z",
+  "agents": {
+    "lead": {
+      "display_name": "Lead",
+      "persistent_name": "Lead",
+      "role": "Lead / Architect",
+      "universe": "cli-cast",
+      "status": "active",
+      "created_at": "2026-12-09T23:36:22.193Z",
+      "updated_at": "2026-12-09T23:36:22.193Z"
+    },
+    "frontend": {
+      "display_name": "Frontend",
+      "persistent_name": "Frontend",
+      "role": "Frontend Developer",
+      "universe": "cli-cast",
+      "status": "active",
+      "created_at": "2026-12-09T23:36:22.490Z",
+      "updated_at": "2026-12-09T23:36:22.490Z"
+    },
+    "services": {
+      "display_name": "Services",
+      "persistent_name": "Services",
+      "role": "Backend Developer",
+      "universe": "cli-cast",
+      "status": "active",
+      "created_at": "2026-12-09T23:36:22.754Z",
+      "updated_at": "2026-12-09T23:36:22.754Z"
+    },
+    "quality-deploy": {
+      "display_name": "Quality & Deploy",
+      "persistent_name": "Quality & Deploy",
+      "role": "Test Engineer",
+      "universe": "cli-cast",
+      "status": "active",
+      "created_at": "2026-12-09T23:36:23.013Z",
+      "updated_at": "2026-12-09T23:36:23.013Z"
+    }
+  },
+  "transaction_id": "51973551-198f-4816-9f41-7e5e71631016"
+}

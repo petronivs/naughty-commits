@@ -1,0 +1,361 @@
+@page "/"
+@implements IAsyncDisposable
+@inject IAuditService Audits
+@inject IAuthSettingsService Auth
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Naughty Commits — Face the judgment of Krampus</PageTitle>
+
+<section class="hero" aria-labelledby="page-title">
+    <div class="hero-copy">
+        <p class="eyebrow"><span aria-hidden="true">✦</span> The annual code reckoning</p>
+        <h1 id="page-title">Naughty<br /><span>Commits.</span></h1>
+        <p class="hero-subtitle">Santa checks his list.<br />Krampus checks your git history.</p>
+        <p class="hero-description">Present your public GitHub commits to the winter tribunal. Receive a roast, a sentence, and precisely as much mercy as your commit messages deserve.</p>
+        <div class="hero-note"><span aria-hidden="true">❄</span> No GitHub sign-in. No payment. No hiding “fix stuff”.</div>
+    </div>
+    <div class="portrait">
+        <NaughtyCommits.Components.KrampusArt />
+        <p class="portrait-caption">THE KEEPER OF THE NAUGHTY LOG <span>Est. before version control</span></p>
+    </div>
+</section>
+
+<section class="tribunal panel" aria-labelledby="tribunal-heading">
+    <div class="section-heading">
+        <span class="section-number" aria-hidden="true">I.</span>
+        <div><p class="eyebrow">Step before the tribunal</p><h2 id="tribunal-heading">Who stands accused?</h2></div>
+        <span class="tiny-seal" aria-hidden="true">K</span>
+    </div>
+    <form @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+        <label for="username">Public GitHub username</label>
+        <div class="username-row">
+            <div class="username-input"><span aria-hidden="true">@@</span><input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" placeholder="your-unfortunate-username" @bind="username" disabled="@isAuditing" aria-describedby="privacy-note" /></div>
+            <button type="submit" class="button button-primary" disabled="@isAuditing">@(isAuditing ? "Judgment in progress…" : "Face Krampus") <span aria-hidden="true">↗</span></button>
+        </div>
+        <p id="privacy-note" class="fine-print">Only public commit messages are inspected. With AI enabled, those messages and your username are sent to OpenRouter and a free model provider. AI is optional; no key is needed for the standard verdict.</p>
+    </form>
+    <div class="demo-row"><span>Not ready to confess?</span><button class="text-button" type="button" disabled="@isAuditing" @onclick="DemoAsync">Try a demo sinner <span aria-hidden="true">→</span></button><span class="tag">Fictional · works offline</span></div>
+    @if (isAuditing)
+    {
+        <div class="loading-state" role="status" aria-live="polite">
+            <span class="loading-sigil" aria-hidden="true">✦</span>
+            <span>@LoadingLines[loadingIndex]</span>
+            <button class="text-button" @onclick="CancelAudit" type="button">Cancel</button>
+        </div>
+    }
+    @if (auditError is not null)
+    {
+        <div class="notice notice-error" role="alert">
+            <strong>@ErrorTitle(auditError.Kind)</strong><p>@auditError.Message</p>
+            @if (auditError.RetryAt is { } retryAt) { <p>Try again after @retryAt.ToLocalTime().ToString("t").</p> }
+            <button type="button" class="text-button" disabled="@isAuditing" @onclick="RetryAsync">Try again</button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(auditNotice))
+    {
+        <p class="notice" role="status">@auditNotice</p>
+    }
+</section>
+
+@if (report is { } result)
+{
+    <section class="verdict panel" aria-labelledby="verdict-title" @ref="verdictElement" tabindex="-1">
+        <div class="verdict-topline"><p class="eyebrow">The tribunal has spoken</p><span class="tag">@(result.Source == CommitSource.Demo ? "Fictional demo" : fromCache ? "Session-cached report" : "Public GitHub audit")</span></div>
+        <div class="verdict-main">
+            <div class="score-block">
+                <p class="eyebrow">Naughty score</p>
+                <div class="score" aria-label="@($"{Math.Clamp(result.Score.Score, 0, 100)} out of 100 naughty points")"><span @ref="scoreElement" aria-hidden="true">@Math.Clamp(result.Score.Score, 0, 100)</span><small aria-hidden="true">/100</small></div>
+                <div class="score-track" aria-hidden="true"><span style="@($"width:{Math.Clamp(result.Score.Score, 0, 100)}%")"></span></div>
+                <p class="fine-print">@result.Score.EvaluatedCommitCount non-merge commits weighed</p>
+            </div>
+            <div class="verdict-copy">
+                <p class="accused">The case of <strong>@@@result.Username</strong></p>
+                <h2 id="verdict-title" class="verdict-stamp" @ref="stampElement">@result.Score.Rank.DisplayName()</h2>
+                <p class="roast">@result.Verdict.Roast</p>
+            </div>
+        </div>
+        <div class="report-provenance">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>@SourceLabel(result.Source) · @(result.Source == CommitSource.Demo ? "Canned demo verdict · no network" : result.Verdict.IsFallback ? "Built-in template roast · not live AI" : "Live AI roast via OpenRouter")</span>
+        </div>
+        <div class="evidence-heading"><h3>The evidence against you</h3><span>Up to 3 worst offenses</span></div>
+        <ol class="commit-list">
+            @foreach (var scored in result.Score.WorstCommits.Take(3))
+            {
+                <li class="commit-card">
+                    <div class="commit-meta">
+                        <span>@scored.Commit.Repository</span>
+                        @if (SafeGitHubUrl(scored.Commit.Url) is { } commitUrl)
+                        {
+                            <a href="@commitUrl" target="_blank" rel="noopener noreferrer" aria-label="@($"View commit {ShortSha(scored.Commit.Sha)} on GitHub (opens in a new tab)")">@ShortSha(scored.Commit.Sha) ↗</a>
+                        }
+                        else { <span>@ShortSha(scored.Commit.Sha)</span> }
+                    </div>
+                    <p class="commit-message">“@scored.Commit.FirstLine”</p>
+                    <div class="reason-list">@foreach (var reason in scored.Reasons) { <span class="reason">@reason</span> }</div>
+                    <p class="krampus-comment"><span aria-hidden="true">↳</span> @CommentFor(result, scored)</p>
+                </li>
+            }
+        </ol>
+        <div class="penance"><span aria-hidden="true">✧</span><div><h3>Your penance</h3><p>@result.Verdict.Penance</p></div></div>
+        <div class="share-row"><button type="button" class="button button-secondary" @onclick="ShareAsync" disabled="@isSharing">@(isSharing ? "Preparing confession…" : "Share your sentence ↗")</button><span class="fine-print">A username link, never your key. Opening it does not run an audit.</span></div>
+        <p class="share-status" role="status" aria-live="polite">@shareNotice</p>
+    </section>
+}
+
+<details class="settings panel" open="@settingsOpen" @ontoggle="OnSettingsToggle">
+    <summary><span><span aria-hidden="true">⚙</span> The optional dark arts <span class="summary-note">AI roast settings</span></span><span class="settings-state">@(hasApiKey ? "Key connected" : "No key required")</span></summary>
+    <div class="settings-content">
+        <p>The ordinary tribunal is entirely free of artificial intelligence. For a more personal scolding, bring an OpenRouter key or sign in with OpenRouter. <strong>Never a GitHub key.</strong></p>
+        <p class="fine-print">Keys stay in this tab’s session storage, not local storage. AI requests send public commit messages and your username to OpenRouter and the selected free model provider. Provider data policies apply.</p>
+        <div class="auth-actions"><button type="button" class="button button-secondary" @onclick="SignInAsync" disabled="@settingsBusy">Sign in with OpenRouter ↗</button><span class="fine-print">Secure PKCE sign-in · optional</span></div>
+        <form @onsubmit="SaveKeyAsync" @onsubmit:preventDefault>
+            <label for="api-key">Or paste an OpenRouter API key</label>
+            <div class="settings-row"><input id="api-key" type="password" autocomplete="off" spellcheck="false" @bind="apiKeyInput" @bind:event="oninput" placeholder="Kept only for this browser session" disabled="@settingsBusy" /><button class="button button-secondary" type="submit" disabled="@(settingsBusy || string.IsNullOrWhiteSpace(apiKeyInput))">Save key</button></div>
+        </form>
+        <form @onsubmit="SaveSettingsAsync" @onsubmit:preventDefault>
+            <label class="checkbox-label" for="use-ai"><input id="use-ai" type="checkbox" @bind="useAi" disabled="@settingsBusy" />Enable AI roasts for real audits</label>
+            <label for="ai-model">Free OpenRouter model</label>
+            <input id="ai-model" type="text" @bind="aiModel" spellcheck="false" autocomplete="off" aria-describedby="model-help" disabled="@settingsBusy" />
+            <p class="fine-print" id="model-help">Use openrouter/free, or a model ID ending in :free. Paid models are not accepted. Save changes before your next audit; a saved key is needed for AI.</p>
+            <div class="auth-actions"><button type="submit" class="button button-secondary" disabled="@settingsBusy">Save preferences</button><button type="button" class="text-button" @onclick="DisconnectAsync" disabled="@settingsBusy">Disconnect &amp; disable AI</button></div>
+        </form>
+        <p class="notice" role="status" aria-live="polite">@settingsNotice</p>
+    </div>
+</details>
+
+<section class="how-it-works" aria-label="How the tribunal works">
+    <div><span class="eyebrow">01 / The ledger</span><h3>Public sins only.</h3><p>Up to 50 recent public commits. No private repositories. No GitHub credentials.</p></div>
+    <div><span class="eyebrow">02 / The judgment</span><h3>Rules, not a horoscope.</h3><p>Vague messages, midnight mischief, and other offenses. A deterministic naughty score.</p></div>
+    <div><span class="eyebrow">03 / The mercy</span><h3>There is still time.</h3><p>A roast, a penance, and a chance to write a better commit message tomorrow.</p></div>
+</section>
+
+@code {
+    [Parameter, SupplyParameterFromQuery(Name = "user")] public string? Prefill { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? auditCancellation;
+    private IJSObjectReference? module;
+    private ElementReference scoreElement, stampElement, verdictElement;
+    private string username = "", apiKeyInput = "", aiModel = "openrouter/free";
+    private string? auditNotice, settingsNotice, shareNotice;
+    private AuditReport? report;
+    private AuditError? auditError;
+    private bool prefillApplied, isAuditing, isSharing, settingsBusy, settingsOpen, hasApiKey, useAi, fromCache, animateVerdict, lastWasDemo;
+    private string lastUsername = "";
+    private int loadingIndex;
+    private static readonly string[] LoadingLines = ["Krampus is reading your force-pushes…", "Counting the lumps of technical debt…", "Consulting the ancient git blame…", "Weighing your excuses against the evidence…"];
+
+    protected override void OnParametersSet()
+    {
+        if (prefillApplied) return;
+        username = (Prefill ?? "").Trim();
+        prefillApplied = true;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        settingsBusy = true;
+        try
+        {
+            var callbackUri = new Uri(Navigation.Uri);
+            var wasCallback = callbackUri.Query.Split('&').Any(part => part.TrimStart('?').StartsWith("code=", StringComparison.Ordinal) || part.TrimStart('?').StartsWith("error=", StringComparison.Ordinal));
+            var completion = await Auth.CompleteSignInAsync(lifetime.Token);
+            var settings = await Auth.GetSettingsAsync(lifetime.Token);
+            useAi = settings.UseAiRoast;
+            aiModel = settings.AiModel;
+            hasApiKey = !string.IsNullOrWhiteSpace(await Auth.GetApiKeyAsync(lifetime.Token));
+            if (!completion.IsSuccess)
+            {
+                settingsOpen = true;
+                settingsNotice = completion.Error ?? "OpenRouter sign-in could not be completed. You can still use the standard tribunal.";
+            }
+            else if (wasCallback)
+            {
+                settingsOpen = true;
+                settingsNotice = hasApiKey ? "OpenRouter connected for this tab. Choose whether to enable AI below; no audit has been run." : "Sign-in returned without a saved key. Try again or paste a key; the standard tribunal still works.";
+            }
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            settingsOpen = true;
+            settingsNotice = "Browser settings could not be loaded. The demo needs no key; try it, or reload to retry settings.";
+        }
+        finally { settingsBusy = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try { module = await JS.InvokeAsync<IJSObjectReference>("import", new Uri(new Uri(Navigation.BaseUri), "js/ui.js").AbsoluteUri); }
+            catch (JSException) { }
+            catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        }
+        if (animateVerdict)
+        {
+            animateVerdict = false;
+            try
+            {
+                await verdictElement.FocusAsync(preventScroll: true);
+                if (module is not null && report is not null)
+                    await module.InvokeVoidAsync("revealVerdict", scoreElement, stampElement, Math.Clamp(report.Score.Score, 0, 100));
+            }
+            catch (JSException) { /* The full verdict is already visible without enhancement. */ }
+        }
+    }
+
+    private Task SubmitAsync() => RunAuditAsync(false);
+    private Task DemoAsync() => RunAuditAsync(true);
+    private Task RetryAsync() => RunAuditAsync(lastWasDemo, true, lastUsername);
+
+    private async Task RunAuditAsync(bool demo, bool forceRefresh = false, string? retryUsername = null)
+    {
+        if (isAuditing) return;
+        var submittedUsername = demo ? "midnight-mischief" : (retryUsername ?? username).Trim().TrimStart('@');
+        lastWasDemo = demo;
+        lastUsername = submittedUsername;
+        auditError = null;
+        auditNotice = null;
+        shareNotice = null;
+        report = null;
+        isAuditing = true;
+        loadingIndex = 0;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        auditCancellation = cancellation;
+        var rotation = RotateLoadingAsync(cancellation.Token);
+        try
+        {
+            var result = await Audits.AuditAsync(new AuditRequest(submittedUsername, demo, forceRefresh), cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (result.IsSuccess)
+            {
+                report = result.Report;
+                fromCache = result.FromCache;
+                animateVerdict = true;
+            }
+            else auditError = result.Error ?? new AuditError(AuditErrorKind.Unexpected, "The ledger returned no verdict. Please try again.");
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            if (!lifetime.IsCancellationRequested) auditNotice = "Judgment postponed. No sentence was issued.";
+        }
+        catch (Exception)
+        {
+            auditError = new AuditError(AuditErrorKind.Unexpected, "The tribunal stumbled. Please retry, or try the offline demo.");
+        }
+        finally
+        {
+            cancellation.Cancel();
+            await rotation;
+            auditCancellation = null;
+            isAuditing = false;
+        }
+    }
+
+    private async Task RotateLoadingAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+                await InvokeAsync(() => { loadingIndex = (loadingIndex + 1) % LoadingLines.Length; StateHasChanged(); });
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private void CancelAudit() => auditCancellation?.Cancel();
+
+    private async Task ShareAsync()
+    {
+        if (report is null || isSharing) return;
+        isSharing = true;
+        shareNotice = null;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", new Uri(new Uri(Navigation.BaseUri), "js/ui.js").AbsoluteUri);
+            var shareBase = new UriBuilder(Navigation.BaseUri) { Scheme = "https", Port = -1, Query = "", Fragment = "" };
+            var url = $"{shareBase.Uri.AbsoluteUri}?user={Uri.EscapeDataString(report.Username)}";
+            var text = $"Krampus sentenced @{report.Username} to {report.Score.Rank.DisplayName()}: {report.Score.Score}/100 naughty. {(report.Source == CommitSource.Demo ? "(Fictional demo.) " : "")}Face your own tribunal.";
+            var outcome = await module.InvokeAsync<string>("shareVerdict", "Naughty Commits", text, url);
+            shareNotice = outcome switch { "shared" => "Your sentence was shared.", "copied" => "Confession and username link copied to clipboard.", "cancelled" => "Sharing cancelled. Nothing was copied.", _ => "Nothing was shared or copied." };
+        }
+        catch (JSException) { shareNotice = "Could not share or copy. Check your browser’s sharing and clipboard permissions, then try again."; }
+        finally { isSharing = false; }
+    }
+
+    private async Task SaveKeyAsync()
+    {
+        var key = apiKeyInput.Trim();
+        apiKeyInput = "";
+        if (key.Length == 0) { settingsNotice = "Paste an OpenRouter key first."; return; }
+        await WithSettingsAsync(async () => {
+            await Auth.SetApiKeyAsync(key, lifetime.Token);
+            hasApiKey = !string.IsNullOrWhiteSpace(await Auth.GetApiKeyAsync(lifetime.Token));
+            settingsNotice = hasApiKey ? "Key saved for this tab only. Enable AI and save preferences to use it." : "The key was not saved. Check browser session storage permissions.";
+        });
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        var model = aiModel.Trim();
+        if (string.IsNullOrWhiteSpace(model) || model.Any(char.IsWhiteSpace) || !(model == "openrouter/free" || (model.Length > 5 && model.EndsWith(":free", StringComparison.Ordinal))))
+        {
+            settingsNotice = "Choose openrouter/free or a model ID ending in :free, with no spaces. Only free models are allowed.";
+            return;
+        }
+        await WithSettingsAsync(async () => {
+            await Auth.SaveSettingsAsync(new AuditSettings(useAi, model), lifetime.Token);
+            aiModel = model;
+            settingsNotice = useAi && !hasApiKey ? "Preferences saved. Add an OpenRouter key for AI; until then, Krampus uses the built-in roast." : "Preferences saved. They apply to your next real audit. The demo always stays offline.";
+        });
+    }
+
+    private Task SignInAsync() => WithSettingsAsync(async () => {
+        var result = await Auth.StartSignInAsync(lifetime.Token);
+        settingsNotice = result.IsSuccess ? "Opening OpenRouter to authorize this tab. Sign-in is not complete until you return." : result.Error ?? "Could not start sign-in. Try pasting a key instead.";
+    });
+
+    private Task DisconnectAsync() => WithSettingsAsync(async () => {
+        apiKeyInput = "";
+        await Auth.SetApiKeyAsync(null, lifetime.Token);
+        hasApiKey = false;
+        await Auth.SaveSettingsAsync(new AuditSettings(false, aiModel.Trim() == "openrouter/free" || (aiModel.Trim().Length > 5 && !aiModel.Any(char.IsWhiteSpace) && aiModel.EndsWith(":free", StringComparison.Ordinal)) ? aiModel.Trim() : "openrouter/free"), lifetime.Token);
+        useAi = false;
+        settingsNotice = "Disconnected. The saved key is removed and AI is disabled.";
+    });
+
+    private async Task WithSettingsAsync(Func<Task> action)
+    {
+        if (settingsBusy) return;
+        settingsBusy = true;
+        settingsNotice = null;
+        try { await action(); }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception) { settingsNotice = "The change could not be completed. Check browser session storage permissions and try again. No key is required for the standard verdict."; }
+        finally { settingsBusy = false; }
+    }
+
+    private void OnSettingsToggle(EventArgs _) { }
+    private static string ShortSha(string sha) => sha[..Math.Min(7, sha.Length)];
+    private static string? SafeGitHubUrl(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http") && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(uri.UserInfo) && uri.IsDefaultPort ? uri.AbsoluteUri : null;
+    private static string CommentFor(AuditReport current, ScoredCommit commit) =>
+        current.Verdict.CommitComments?.FirstOrDefault(comment => comment.CommitId == commit.Commit.Id && !string.IsNullOrWhiteSpace(comment.Comment))?.Comment
+        ?? (string.IsNullOrWhiteSpace(commit.Comment) ? "The ledger records this offense. Krampus raises one deeply disappointed eyebrow." : commit.Comment);
+    private static string SourceLabel(CommitSource source) => source switch { CommitSource.Demo => "Source: fictional commits", CommitSource.Search => "Source: GitHub commit search", CommitSource.RepositoryFallback => "Source: public repository fallback", _ => "Source: public commits" };
+    private static string ErrorTitle(AuditErrorKind kind) => kind switch { AuditErrorKind.InvalidUsername => "A proper name for the ledger, please.", AuditErrorKind.UnknownUser => "This sinner eludes the ledger.", AuditErrorKind.NoCommits => "No public evidence to weigh.", AuditErrorKind.RateLimited => "Even Krampus must wait his turn.", AuditErrorKind.Offline => "The winter has severed our connection.", _ => "A snag in the tribunal." };
+
+    public async ValueTask DisposeAsync()
+    {
+        lifetime.Cancel();
+        auditCancellation?.Cancel();
+        if (module is not null)
+        {
+            try { await module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+        lifetime.Dispose();
+    }
+}
