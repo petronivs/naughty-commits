@@ -16,6 +16,73 @@ Lead froze the contracts, Frontend built the verdict experience, Services built
 GitHub retrieval and deterministic scoring, and Quality & Deploy covered tests,
 offline support and GitHub Pages delivery. No backend or external asset CDN.
 
+## How commit scoring works
+
+Scores are calculated entirely in C#, never by OpenRouter. AI supplies only the
+roast, commit commentary and penance; its wording cannot change the score or
+which commits are displayed. The rules measure commit-message habits for
+entertainment, not developer ability.
+
+### Commit selection
+
+The app requests up to 50 matching public commits, newest **author date** first,
+not the activity feed shown on a GitHub profile. If search fails for a reason
+other than rate limiting, it checks commits by that author in up to three
+recently pushed public repositories. Private contributions are never included.
+
+Only the trimmed **first line** of each message is scored. Commits with multiple
+parents, and subjects beginning with the word `merge` (case-insensitive), are
+skipped. Near-duplicate comparisons use consecutive remaining messages across
+the sample, not just messages from the same repository.
+
+### Per-commit points
+
+Each eligible commit starts at **10 points**. All matching rules combine:
+
+| Rule | Points | Exact condition |
+|---|---:|---|
+| Vague wording | +25 | Contains the whole word `fix`, `fixes`, `fixed`, `wip`, `stuff` or `asdf`, ignoring case. |
+| Short subject | +20 | Fewer than 10 characters after trimming. |
+| Repeated message | +20 | A near-duplicate of the previous nonmerge subject in the sample. |
+| ALL CAPS | +15 | At least four letters, with every letter uppercase; digits and punctuation are ignored. |
+| Profanity | +20 | A case-insensitive, whole-word match in the scorer's fixed profanity list. |
+| Late-night commit | +10 | Author-local time is midnight through 04:59, using the timestamp's own UTC offset. |
+| Descriptive subject | -15 | At least 40 characters and at least six whitespace-separated words. |
+| Conventional prefix | -10 | Starts with `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore` or `revert`, optionally with `(scope)` and/or `!`, followed by a colon, whitespace and a nonempty description. |
+
+For near-duplicates, subjects are lowercased, runs of characters outside
+`a-z`/`0-9` become spaces, and the result is trimmed and limited to 500 characters.
+An exact match qualifies; otherwise the Levenshtein edit distance must be no more
+than `max(1, floor(longer subject length / 5))`. Empty and nonempty normalized
+subjects do not match.
+
+Each rule applies at most once per commit. Penalties and credits are not
+mutually exclusive: for example, `fix: handle timeout` receives both the vague
+wording penalty and the conventional-prefix credit. The resulting per-commit
+score is clamped to **0-100**.
+
+### Overall score, ranks and displayed commits
+
+The overall Naughty score is the average of all eligible per-commit scores,
+rounded to the nearest integer with midpoint values rounded away from zero.
+An all-merge sample has a score of zero.
+
+| Overall score | Rank |
+|---|---|
+| 0-24 | Suspiciously Nice |
+| 25-49 | Lump of Coal |
+| 50-74 | Birch Switch |
+| 75-100 | In the Sack |
+
+The cards show the **three highest-scoring commits**, not necessarily the three
+newest. Ties preserve input order, normally favoring newer author dates. Fewer
+than three eligible commits produce fewer cards. GitHub evidence is cached for
+the app session: rerunning regenerates the roast but reuses the sample.
+Reload the app to fetch a fresh sample.
+
+The authoritative rules and full profanity list are in
+[`Services/CommitScoringService.cs`](Services/CommitScoringService.cs).
+
 ## Run locally
 
 Install the SDK selected by `global.json` (10.0.115), then:
@@ -110,13 +177,8 @@ command arguments or environment variables.
 - GitHub requests are public and unauthenticated: latest 50 matching commits,
   with a fallback limited to three recently pushed public repositories. Search
   indexing, empty histories, network failures and public API rate limits apply.
-- Deterministic local scoring is entertainment, not a judgment of developer
-  quality. Merge commits are excluded and author-local time is preserved.
-  Each commit starts at 10: vague wording +25, under ten characters +20,
-  consecutive near-duplicate +20, CAPS +15, profanity +20, local midnight–04:59
-  +10, descriptive subject −15, conventional prefix −10. Only first lines count.
-  Per-commit scores are clamped to 0–100, then averaged and rounded away from
-  zero at midpoints. Worst-three ties preserve input order.
+- [Local scoring](#how-commit-scoring-works) is deterministic entertainment, not a
+  judgment of developer quality. OpenRouter does not assign scores.
 - Optional AI sends at most three selected public commit messages, repository-
   qualified commit IDs, scores and rule reasons to **OpenRouter**. Enable it only if comfortable with OpenRouter and
   the selected model provider receiving that data. Without AI, a built-in roast
