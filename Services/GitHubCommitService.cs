@@ -10,6 +10,45 @@ public sealed class GitHubCommitService(HttpClient http) : IGitHubCommitService
 {
     private const string Api = "https://api.github.com";
 
+    public async Task<RandomUserResult> GetRandomUserAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        // Sample established account IDs without needing another request for GitHub's latest ID.
+        // Gaps/deleted accounts and the fixed range mean this is deliberately not uniform.
+        var since = Random.Shared.Next(100_000_000);
+        try
+        {
+            using var response = await GetAsync($"{Api}/users?since={since}&per_page=20", cancellationToken);
+            if (RateLimit(response) is { } rate) return new(null, rate);
+            if (!response.IsSuccessStatusCode)
+                return new(null, new(AuditErrorKind.Unexpected, "GitHub's guest list would not open. Try another draw, or use the offline demo."));
+            using var json = await ReadAsync(response, cancellationToken);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) throw new JsonException();
+            var logins = json.RootElement.EnumerateArray().Take(20)
+                .Where(user => user.ValueKind == JsonValueKind.Object &&
+                    user.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String &&
+                    type.GetString() == "User")
+                .Select(user => user.TryGetProperty("login", out var login) && login.ValueKind == JsonValueKind.String
+                    ? login.GetString() : null)
+                .Where(login => login is not null && AuditService.IsValid(login)).ToArray();
+            return logins.Length == 0
+                ? new(null, new(AuditErrorKind.Unexpected, "No public souls appeared in this draw. Try again, enter a username, or summon the offline demo."))
+                : new(logins[Random.Shared.Next(logins.Length)]);
+        }
+        catch (HttpRequestException)
+        {
+            return new(null, new(AuditErrorKind.Offline, "The mountain road to GitHub is closed. Check your connection, or summon the offline demo."));
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(null, new(AuditErrorKind.Offline, "GitHub's guest list timed out. Try again, or summon the offline demo."));
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            return new(null, new(AuditErrorKind.Unexpected, "GitHub sent an unreadable guest list. No username was invented; please retry."));
+        }
+    }
+
     public async Task<CommitFetchResult> GetCommitsAsync(string username, CancellationToken cancellationToken = default)
     {
         username = AuditService.Normalize(username);

@@ -5,6 +5,7 @@ namespace NaughtyCommits.Interfaces;
 public interface IGitHubCommitService
 {
     Task<CommitFetchResult> GetCommitsAsync(string username, CancellationToken cancellationToken = default);
+    Task<RandomUserResult> GetRandomUserAsync(CancellationToken cancellationToken = default);
 }
 
 public interface ICommitScoringService

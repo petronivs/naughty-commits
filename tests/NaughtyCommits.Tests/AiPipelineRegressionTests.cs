@@ -371,6 +371,8 @@ public sealed class AiPipelineRegressionTests
     private sealed class GitHub : IGitHubCommitService
     {
         public int Count;
+        public Task<RandomUserResult> GetRandomUserAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("This test must not pick a random user.");
         public Task<CommitFetchResult> GetCommitsAsync(string username, CancellationToken cancellationToken = default)
         {
             Count++;

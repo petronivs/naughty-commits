@@ -41,6 +41,8 @@ public sealed class AuditTests
 
     private sealed class ForbiddenGitHub : IGitHubCommitService
     {
+        public Task<RandomUserResult> GetRandomUserAsync(CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("Demo must never pick a GitHub user.");
         public Task<CommitFetchResult> GetCommitsAsync(string username, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("Demo must never fetch GitHub.");
     }

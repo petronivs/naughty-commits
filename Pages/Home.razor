@@ -1,6 +1,7 @@
 @page "/"
 @implements IAsyncDisposable
 @inject IAuditService Audits
+@inject IGitHubCommitService GitHub
 @inject IAuthSettingsService Auth
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -30,12 +31,25 @@
     <form @onsubmit="SubmitAsync" @onsubmit:preventDefault>
         <label for="username">Public GitHub username</label>
         <div class="username-row">
-            <div class="username-input"><span aria-hidden="true">@@</span><input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" placeholder="your-unfortunate-username" @bind="username" disabled="@isAuditing" aria-describedby="privacy-note" /></div>
-            <button type="submit" class="button button-primary" disabled="@isAuditing">@(isAuditing ? "Judgment in progress…" : "Face Krampus") <span aria-hidden="true">↗</span></button>
+            <div class="username-input"><span aria-hidden="true">@@</span><input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" placeholder="your-unfortunate-username" @ref="usernameElement" @bind="username" disabled="@tribunalBusy" aria-describedby="privacy-note" /></div>
+            <button type="submit" class="button button-primary" disabled="@tribunalBusy">@(isAuditing ? "Judgment in progress…" : "Face Krampus") <span aria-hidden="true">↗</span></button>
         </div>
         <p id="privacy-note" class="fine-print">Only public commit messages are inspected. With AI enabled, sampled messages and repository-qualified commit IDs are sent to OpenRouter and a free model provider. AI is optional; no key is needed for the standard verdict.</p>
     </form>
-    <div class="demo-row"><span>Not ready to confess?</span><button class="text-button" type="button" disabled="@isAuditing" @onclick="DemoAsync">Try a demo sinner <span aria-hidden="true">→</span></button><span class="tag">Fictional · works offline</span></div>
+    <div class="random-user-row">
+        <button class="button button-secondary" type="button" disabled="@tribunalBusy" aria-busy="@(isPickingUser ? "true" : "false")" aria-describedby="random-user-help" @onclick="PickRandomUserAsync">@(isPickingUser ? "Drawing from GitHub…" : "Random GitHub user")</button>
+        <span id="random-user-help" class="fine-print">Fills the name only. A public account may have no public commits. You choose whether to audit.</span>
+    </div>
+    <p class="notice" role="status" aria-live="polite">@(isPickingUser ? "Krampus is drawing a public name from GitHub…" : pickerNotice)</p>
+    @if (pickerError is not null)
+    {
+        <div class="notice notice-error" role="alert" aria-live="assertive">
+            <strong>@ErrorTitle(pickerError.Kind)</strong><p>@pickerError.Message</p>
+            @if (pickerError.RetryAt is { } pickerRetryAt) { <p>Try again after @pickerRetryAt.ToLocalTime().ToString("t").</p> }
+            <button type="button" class="text-button" disabled="@tribunalBusy" @onclick="PickRandomUserAsync">Draw another GitHub user</button>
+        </div>
+    }
+    <div class="demo-row"><span>Not ready to confess?</span><button class="text-button" type="button" disabled="@tribunalBusy" @onclick="DemoAsync">Try a demo sinner <span aria-hidden="true">→</span></button><span class="tag">Fictional · works offline</span></div>
     @if (isAuditing)
     {
         <div class="loading-state" role="status" aria-live="polite">
@@ -49,7 +63,7 @@
         <div class="notice notice-error" role="alert">
             <strong>@ErrorTitle(auditError.Kind)</strong><p>@auditError.Message</p>
             @if (auditError.RetryAt is { } retryAt) { <p>Try again after @retryAt.ToLocalTime().ToString("t").</p> }
-            <button type="button" class="text-button" disabled="@isAuditing" @onclick="RetryAsync">Try again</button>
+            <button type="button" class="text-button" disabled="@tribunalBusy" @onclick="RetryAsync">Try again</button>
         </div>
     }
     @if (!string.IsNullOrEmpty(auditNotice))
@@ -85,7 +99,7 @@
         }
         @if (result.Source != CommitSource.Demo && result.Verdict.IsFallback && useAi && hasApiKey)
         {
-            <button type="button" class="text-button" disabled="@isAuditing" @onclick="RetryRoastAsync">Retry AI using cached GitHub evidence</button>
+            <button type="button" class="text-button" disabled="@tribunalBusy" @onclick="RetryRoastAsync">Retry AI using cached GitHub evidence</button>
         }
         <div class="evidence-heading"><h3>The evidence against you</h3><span>Up to 3 worst offenses</span></div>
         <ol class="commit-list">
@@ -148,11 +162,15 @@
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? auditCancellation;
     private IJSObjectReference? module;
-    private ElementReference scoreElement, stampElement, verdictElement;
+    private ElementReference scoreElement, stampElement, verdictElement, usernameElement;
     private string username = "", apiKeyInput = "", aiModel = "openrouter/free";
     private string? auditNotice, settingsNotice, shareNotice;
     private AuditReport? report;
     private AuditError? auditError;
+    private AuditError? pickerError;
+    private string? pickerNotice;
+    private bool isPickingUser, focusUsername;
+    private bool tribunalBusy => isAuditing || isPickingUser;
     private bool prefillApplied, isAuditing, isSharing, settingsBusy, settingsOpen, hasApiKey, useAi, fromCache, animateVerdict, lastWasDemo;
     private string lastUsername = "";
     private int loadingIndex;
@@ -216,6 +234,38 @@
             }
             catch (JSException) { /* The full verdict is already visible without enhancement. */ }
         }
+        if (focusUsername)
+        {
+            focusUsername = false;
+            try { await usernameElement.FocusAsync(preventScroll: true); }
+            catch (JSException) { }
+        }
+    }
+
+    private async Task PickRandomUserAsync()
+    {
+        if (tribunalBusy) return;
+        isPickingUser = true;
+        pickerError = null;
+        pickerNotice = null;
+        try
+        {
+            var result = await GitHub.GetRandomUserAsync(lifetime.Token);
+            lifetime.Token.ThrowIfCancellationRequested();
+            if (result.IsSuccess)
+            {
+                username = result.Username!;
+                pickerNotice = $"The ledger drew @{username}. No audit has run; choose Face Krampus when ready.";
+                focusUsername = true;
+            }
+            else pickerError = result.Error ?? new(AuditErrorKind.Unexpected, "The draw returned no name. Try again, or use the offline demo.");
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            pickerError = new(AuditErrorKind.Unexpected, "The guest list stumbled. Your previous name and verdict are safe; retry or use the offline demo.");
+        }
+        finally { isPickingUser = false; }
     }
 
     private Task SubmitAsync() => RunAuditAsync(false);
@@ -225,12 +275,14 @@
 
     private async Task RunAuditAsync(bool demo, bool forceRefresh = false, string? retryUsername = null)
     {
-        if (isAuditing) return;
+        if (tribunalBusy) return;
         var submittedUsername = demo ? "midnight-mischief" : (retryUsername ?? username).Trim().TrimStart('@');
         lastWasDemo = demo;
         lastUsername = submittedUsername;
         auditError = null;
         auditNotice = null;
+        pickerError = null;
+        pickerNotice = null;
         shareNotice = null;
         report = null;
         isAuditing = true;

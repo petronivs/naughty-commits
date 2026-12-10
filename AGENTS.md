@@ -52,6 +52,8 @@ CommitRecord(string Id, string Sha, string Url, string Repository, string Messag
     DateTimeOffset AuthoredAt, IReadOnlyList<string> ParentShas)
 // Computed: string FirstLine; bool IsMerge.
 AuditError(AuditErrorKind Kind, string Message, DateTimeOffset? RetryAt = null)
+RandomUserResult(string? Username, AuditError? Error = null)
+// Computed: bool IsSuccess (nonblank Username and null Error).
 CommitFetchResult(IReadOnlyList<CommitRecord> Commits, CommitSource Source, AuditError? Error = null)
 // Computed: bool IsSuccess.
 ScoredCommit(CommitRecord Commit, int NaughtyPoints, IReadOnlyList<string> Reasons, string Comment)
@@ -95,7 +97,7 @@ All async methods accept trailing optional
 
 | Interface | Methods (return type followed by signature) |
 |---|---|
-| `IGitHubCommitService` | `Task<CommitFetchResult> GetCommitsAsync(string username, CancellationToken cancellationToken = default)` |
+| `IGitHubCommitService` | `Task<CommitFetchResult> GetCommitsAsync(string username, CancellationToken cancellationToken = default)`; `Task<RandomUserResult> GetRandomUserAsync(CancellationToken cancellationToken = default)` |
 | `ICommitScoringService` | `AuditScore Score(IReadOnlyList<CommitRecord> commits)` |
 | `IRoastService` | `Task<RoastVerdict> RoastAsync(string username, AuditScore score, CancellationToken cancellationToken = default)` |
 | `IAuthSettingsService` | `Task<AuditSettings> GetSettingsAsync(...)`; `Task SaveSettingsAsync(AuditSettings settings, ...)`; `Task<string?> GetApiKeyAsync(...)`; `Task SetApiKeyAsync(string? apiKey, ...)`; `Task<AuthResult> StartSignInAsync(...)`; `Task<AuthResult> CompleteSignInAsync(...)` |
@@ -106,8 +108,9 @@ All async methods accept trailing optional
 DI: `Program.cs` registers scoped `HttpClient` with app base address, then calls
 `builder.Services.AddNaughtyCommitsServices()` from `NaughtyCommits.Services`.
 Services must preserve that extension and register all seven interfaces scoped.
-Frontend should inject `IAuditService` and `IAuthSettingsService`; no concrete
-service dependency. Models/interfaces are imported into Razor globally.
+Frontend should inject `IAuditService`, `IAuthSettingsService`, and
+`IGitHubCommitService` for username-only random discovery; no concrete service
+dependency. Models/interfaces are imported into Razor globally.
 Services and Frontend dynamically import ES modules via `IJSRuntime`:
 `import("./js/auth.js")` and `import("./js/ui.js")`, respectively. Export module
 functions rather than relying on globals; no index script tags are required.
@@ -118,6 +121,9 @@ Preserve the source index base path `/naughty-commits/`.
   Fallback to at most three recently pushed public repositories; never use events.
   Distinguish unknown user, no commits, rate limit, and offline.
   Use GitHub absolute API URLs: injected HttpClient's base is the app, not GitHub.
+  Random user discovery makes one public `/users?since=...&per_page=20` request,
+  selecting a valid `User` login only. It fills the input without auditing or AI;
+  empty samples return a typed error. It is not a uniform sample of all GitHub users.
 - C# scoring must be deterministic, skip merges, and inspect first message line.
   Naughty: vague fix/wip/stuff/asdf, fewer than 10 chars, near-duplicate consecutive
   messages, CAPS, swear words, author-local hour 0–4 inclusive.

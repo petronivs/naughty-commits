@@ -21,6 +21,152 @@ public sealed class GitHubTests
     }
 
     [Fact]
+    public async Task Random_user_uses_one_absolute_public_bounded_request_and_only_valid_User_logins()
+    {
+        var (service, handler) = Service(request =>
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Null(request.Content);
+            Assert.Null(request.Headers.Authorization);
+            Assert.DoesNotContain("OpenRouter", request.Headers.ToString(), StringComparison.OrdinalIgnoreCase);
+            Assert.Equal("2022-11-28", Assert.Single(request.Headers.GetValues("X-GitHub-Api-Version")));
+            var uri = request.RequestUri!;
+            Assert.Equal("https://api.github.com/users", uri.GetLeftPart(UriPartial.Path));
+            var query = uri.Query.TrimStart('?').Split('&').Select(part => part.Split('=', 2))
+                .ToDictionary(part => part[0], part => part[1]);
+            Assert.Equal(2, query.Count);
+            Assert.Equal("20", query["per_page"].ToString());
+            Assert.InRange(int.Parse(query["since"].ToString()), 0, 99_999_999);
+            return Json("""
+                [{"type":"Organization","login":"an-organization"},{"type":"Bot","login":"bot"},
+                 {"type":"User","login":"bad--login"},{"type":"User","login":"https://github.com/wrong"},
+                 {"type":"User","login":" leading-space"},{"type":"User","login":null},
+                 {"type":"User","login":42},{"login":"missing-type"},{"type":"user","login":"wrong-case"},
+                 null,{"type":"User","login":"Valid-User"}]
+                """);
+        });
+        var result = await service.GetRandomUserAsync();
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Valid-User", result.Username);
+        Assert.Null(result.Error);
+        Assert.Single(handler.Urls);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""[{"type":"Organization","login":"org"},{"type":"User","login":"bad--name"}]""")]
+    public async Task Random_user_empty_or_ineligible_sample_is_explicit_failure_without_fallback(string body)
+    {
+        var (service, handler) = Service(_ => Json(body));
+        var result = await service.GetRandomUserAsync();
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Username);
+        Assert.Equal(AuditErrorKind.Unexpected, result.Error!.Kind);
+        Assert.Contains("No public souls", result.Error.Message);
+        Assert.Single(handler.Urls);
+    }
+
+    [Fact]
+    public async Task Random_user_does_not_scan_beyond_requested_sample()
+    {
+        var body = "[" + string.Join(",", Enumerable.Repeat("""{"type":"Bot","login":"bot"}""", 20)) +
+            """,{"type":"User","login":"outside-sample"}]""";
+        var (service, handler) = Service(_ => Json(body));
+        Assert.False((await service.GetRandomUserAsync()).IsSuccess);
+        Assert.Single(handler.Urls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Random_user_rate_limit_is_typed_with_retry_and_no_retry_requests(HttpStatusCode status)
+    {
+        var (service, handler) = Service(_ =>
+        {
+            var response = Json("{}", status);
+            response.Headers.RetryAfter = new(DateTimeOffset.FromUnixTimeSeconds(1800000000));
+            return response;
+        });
+        var result = await service.GetRandomUserAsync();
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Username);
+        Assert.Equal(AuditErrorKind.RateLimited, result.Error!.Kind);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1800000000), result.Error.RetryAt);
+        Assert.Single(handler.Urls);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("not json")]
+    public async Task Random_user_bad_payload_is_safe_typed_failure(string body)
+    {
+        var (service, handler) = Service(_ => Json(body));
+        var result = await service.GetRandomUserAsync();
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Username);
+        Assert.Equal(AuditErrorKind.Unexpected, result.Error!.Kind);
+        Assert.Contains("unreadable guest list", result.Error.Message);
+        Assert.Single(handler.Urls);
+    }
+
+    [Fact]
+    public async Task Random_user_unavailable_is_not_replaced_by_a_demo_name()
+    {
+        var (service, handler) = Service(_ => Json("PRIVATE_DETAIL", HttpStatusCode.ServiceUnavailable));
+        var result = await service.GetRandomUserAsync();
+        Assert.Null(result.Username);
+        Assert.Equal(AuditErrorKind.Unexpected, result.Error!.Kind);
+        Assert.DoesNotContain("PRIVATE_DETAIL", result.Error.Message);
+        Assert.Single(handler.Urls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Random_user_offline_or_client_timeout_is_typed_without_retry(bool timeout)
+    {
+        var (service, handler) = Service(_ => throw (timeout
+            ? new TaskCanceledException("PRIVATE_DETAIL") : new HttpRequestException("PRIVATE_DETAIL")));
+        var result = await service.GetRandomUserAsync();
+        Assert.False(result.IsSuccess);
+        Assert.Null(result.Username);
+        Assert.Equal(AuditErrorKind.Offline, result.Error!.Kind);
+        Assert.DoesNotContain("PRIVATE_DETAIL", result.Error.Message);
+        Assert.Single(handler.Urls);
+    }
+
+    [Fact]
+    public async Task Random_user_caller_cancellation_propagates()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var (service, handler) = Service(_ =>
+        {
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetRandomUserAsync(cancellation.Token));
+        Assert.Single(handler.Urls);
+    }
+
+    [Fact]
+    public async Task Random_user_pre_cancelled_call_makes_no_request()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var (service, handler) = Service();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetRandomUserAsync(cancellation.Token));
+        Assert.Empty(handler.Urls);
+    }
+
+    [Fact]
+    public async Task Username_normalization_uses_query_safe_login_after_population()
+    {
+        var (service, handler) = Service(_ => Json($"{{\"items\":[{CommitJson}]}}"));
+        Assert.True((await service.GetCommitsAsync(" \t@Valid-User \t")).IsSuccess);
+        Assert.Contains("q=author:Valid-User&", Assert.Single(handler.Urls));
+    }
+
+    [Fact]
     public async Task Search_uses_absolute_public_api_and_preserves_original_commit()
     {
         var (service, handler) = Service(_ => Json($"{{\"items\":[{CommitJson}]}}"));

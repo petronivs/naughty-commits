@@ -20,6 +20,11 @@ public sealed record AuditError(
     string Message,
     DateTimeOffset? RetryAt = null);
 
+public sealed record RandomUserResult(string? Username, AuditError? Error = null)
+{
+    public bool IsSuccess => !string.IsNullOrWhiteSpace(Username) && Error is null;
+}
+
 public enum CommitSource { Search, RepositoryFallback, Demo }
 
 public sealed record CommitFetchResult(

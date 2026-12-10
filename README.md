@@ -5,6 +5,12 @@ audit your public GitHub commit messages. No account or API key required.
 Try the clearly fictional demo; install the PWA to revisit it offline after the
 first successful online load.
 
+**Random GitHub user** draws a real public account and fills the username only.
+It never starts an audit or AI request: choose **Face Krampus** when ready.
+No GitHub sign-in is needed. A draw can have no public commits; rate limits and
+offline errors preserve your previous name and verdict. The bounded account
+sample is not uniform across all GitHub users.
+
 Four Squad specialists built this static .NET 10 Blazor WebAssembly app:
 Lead froze the contracts, Frontend built the verdict experience, Services built
 GitHub retrieval and deterministic scoring, and Quality & Deploy covered tests,
@@ -49,7 +55,16 @@ For the mocked AI activation/cache regression (no real credentials or API calls)
 TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-ai-regression.cjs
 ```
 
-Release verification: 102 unit cases and Release publish pass. Headless Chromium
+For the mocked random-user picker check (keyboard/focus, desktop/mobile,
+no automatic audit/AI, preserved input/verdict on errors and offline demo):
+
+```sh
+APP_URL=https://petronivs.github.io/naughty-commits/ TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-random-user.cjs
+```
+
+Release verification: 123 unit cases and Release publish pass. The random-user
+and AI regression browsers use intercepted endpoints, not live inference.
+Headless Chromium
 verified a real public GitHub audit without a key, zero-network demo, mobile
 layout, offline reload/navigation, callback cleanup, and no PWA installability
 errors. Three authorized real-provider browser audits of the patched local build
