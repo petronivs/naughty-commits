@@ -44,6 +44,8 @@ public sealed class AuthSettingsService(IJSRuntime js, NavigationManager navigat
             throw new ArgumentException("Enter a valid OpenRouter key without whitespace.", nameof(apiKey));
         await (await ModuleAsync(cancellationToken)).InvokeVoidAsync("setKey", cancellationToken,
             string.IsNullOrWhiteSpace(value) ? null : value);
+        var settings = await GetSettingsAsync(cancellationToken);
+        await SaveSettingsAsync(settings with { UseAiRoast = !string.IsNullOrWhiteSpace(value) }, cancellationToken);
     }
 
     public async Task<AuthResult> StartSignInAsync(CancellationToken cancellationToken = default)
@@ -67,6 +69,9 @@ public sealed class AuthSettingsService(IJSRuntime js, NavigationManager navigat
             var callback = await (await ModuleAsync(cancellationToken)).InvokeAsync<AuthCallback>("consumeCallback", cancellationToken, navigation.BaseUri);
             if (callback.Error is not null) return new(false, callback.Error);
             if (callback.Code is null) return new(true);
+            if (string.IsNullOrWhiteSpace(callback.Code) || callback.Code.Length > 4096 ||
+                callback.Verifier is null || !System.Text.RegularExpressions.Regex.IsMatch(callback.Verifier, @"^[A-Za-z0-9._~-]{43,128}$"))
+                return new(false, "This sign-in callback is incomplete. Please reconnect; AI has not been enabled.");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(25));
             using var response = await http.PostAsJsonAsync("https://openrouter.ai/api/v1/auth/keys",

@@ -43,7 +43,13 @@ Set `APP_URL` to test another published instance with the same base path.
 `REQUIRE_REAL_DATA=1` requires GitHub success; omit it to permit a typed rate-limit
 or offline error. Browser artifacts/screenshots stay in ignored `artifacts/`.
 
-Release verification: 75 unit cases and Release publish pass. Headless Chromium
+For the mocked AI activation/cache regression (no real credentials or API calls):
+
+```sh
+TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-ai-regression.cjs
+```
+
+Release verification: 93 unit cases and Release publish pass. Headless Chromium
 verified a real public GitHub audit without a key, zero-network demo, mobile
 layout, offline reload/navigation, callback cleanup, and no PWA installability
 errors. OpenRouter inference uses mocked HTTP tests; live inference, a real OAuth
@@ -61,8 +67,8 @@ exchange, and OS-level app installation have not been verified.
   +10, descriptive subject −15, conventional prefix −10. Only first lines count.
   Per-commit scores are clamped to 0–100, then averaged and rounded away from
   zero at midpoints. Worst-three ties preserve input order.
-- Optional AI sends the username and at most three selected public commit
-  messages to **OpenRouter**. Enable it only if comfortable with OpenRouter and
+- Optional AI sends at most three selected public commit messages, repository-
+  qualified commit IDs, scores and rule reasons to **OpenRouter**. Enable it only if comfortable with OpenRouter and
   the selected model provider receiving that data. Without AI, a built-in roast
   is available. The fictional demo never needs network/API credentials.
 - OpenRouter sign-in is optional PKCE OAuth, not GitHub login. A pasted or OAuth
@@ -72,5 +78,14 @@ exchange, and OS-level app installation have not been verified.
   session; clearing the key disconnects it. Browser storage restrictions
   can prevent sign-in. Only `openrouter/free` and `:free` model IDs are accepted;
   provider quotas and availability still apply.
+- **Save key & enable AI** stores the key and enables subsequent real AI audits;
+  it does not validate the key or send evidence immediately. “Key stored” is not
+  proof of a successful AI request. Run the username again: cached GitHub
+  evidence is reused but the verdict is regenerated using current settings.
+  The result labels live AI versus local fallback comments. Provider rejection,
+  rate limits, timeouts and invalid responses show actionable local-fallback
+  notices; **Retry AI using cached GitHub evidence** retries without refetching
+  GitHub. Disconnecting clears the key and disables AI. A stored key never
+  changes the zero-network fictional demo.
 - The PWA caches app/runtime files, not GitHub/OpenRouter API responses or auth
   callbacks. Offline mode supports the fictional demo, not fresh GitHub audits.

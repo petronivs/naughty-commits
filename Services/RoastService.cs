@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Net;
 using System.Text.Json;
 using Microsoft.JSInterop;
 using NaughtyCommits.Interfaces;
@@ -15,10 +16,10 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
         try
         {
             var settings = await auth.GetSettingsAsync(cancellationToken);
-            if (!settings.UseAiRoast) return BuiltIn(score);
+            if (!settings.UseAiRoast) return BuiltIn(score, "AI disabled: enable AI in settings to request a live roast.");
             if (!IsFree(settings.AiModel)) return BuiltIn(score, "Only free-model bells may ring here.");
             var key = await auth.GetApiKeyAsync(cancellationToken);
-            if (string.IsNullOrWhiteSpace(key)) return BuiltIn(score, "No OpenRouter key is connected; the local ledger speaks.");
+            if (string.IsNullOrWhiteSpace(key)) return BuiltIn(score, "AI not requested: save an OpenRouter key in settings.");
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(25));
             var sample = score.WorstCommits.Take(15).Select(c => new
@@ -54,7 +55,7 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
                     temperature = 0.7
                 });
                 using var response = await http.SendAsync(request, timeout.Token);
-                if (!response.IsSuccessStatusCode) return BuiltIn(score, "OpenRouter declined the summons; the local ledger speaks.");
+                if (!response.IsSuccessStatusCode) return BuiltIn(score, HttpFailure(response));
                 try
                 {
                     using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
@@ -63,17 +64,25 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
                 }
                 catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
                 {
-                    if (attempt == 1) return BuiltIn(score, "The oracle sent an unreadable scroll; the local ledger speaks.");
+                    if (attempt == 1) return BuiltIn(score, "AI response was invalid JSON after two attempts. Rerun to retry, or select another free model.");
                 }
             }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return BuiltIn(score, "The oracle missed its 25-second bell; the local ledger speaks.");
+            return BuiltIn(score, "AI timed out within its 25-second deadline. Rerun to retry, or select another free model.");
         }
-        catch (Exception exception) when (exception is HttpRequestException or JSException or JsonException or ArgumentException)
+        catch (HttpRequestException)
         {
-            return BuiltIn(score, "The oracle is unavailable; the local ledger speaks.");
+            return BuiltIn(score, "AI network request failed. Check your connection or browser access to OpenRouter, then rerun.");
+        }
+        catch (JSException)
+        {
+            return BuiltIn(score, "AI key could not be read. Allow browser session storage, then save your key again.");
+        }
+        catch (Exception exception) when (exception is JsonException or ArgumentException)
+        {
+            return BuiltIn(score, "AI settings or key were invalid. Save a valid key and select a free model.");
         }
         return BuiltIn(score);
     }
@@ -81,6 +90,19 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
     internal static bool IsFree(string? model) =>
         !string.IsNullOrWhiteSpace(model) && !model.Any(char.IsWhiteSpace) &&
         (model == "openrouter/free" || model.Length > 5 && model.EndsWith(":free", StringComparison.Ordinal));
+
+    private static string HttpFailure(HttpResponseMessage response) => response.StatusCode switch
+    {
+        HttpStatusCode.Unauthorized => "AI rejected the key (HTTP 401). Replace or reconnect your OpenRouter key.",
+        HttpStatusCode.Forbidden => "AI access denied (HTTP 403). Check your OpenRouter key permissions or reconnect.",
+        HttpStatusCode.PaymentRequired => "AI account unavailable (HTTP 402). Check OpenRouter account access; only free models are requested.",
+        HttpStatusCode.TooManyRequests => response.Headers.RetryAfter?.Delta is { } delay
+            ? $"AI rate limited (HTTP 429). Wait {Math.Ceiling(delay.TotalSeconds)} seconds, then rerun."
+            : "AI rate limited (HTTP 429). Wait for your OpenRouter free quota to reset, then rerun.",
+        HttpStatusCode.BadRequest or HttpStatusCode.NotFound =>
+            $"AI model/request unavailable (HTTP {(int)response.StatusCode}). Try openrouter/free or another :free model.",
+        _ => $"AI provider failed (HTTP {(int)response.StatusCode}). Rerun to retry or choose another free model."
+    };
 
     private static RoastVerdict BuiltIn(AuditScore score, string? notice = null)
     {
@@ -92,9 +114,8 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
             _ => "Into the sack goes this procession of cryptic offerings. The midnight bells cannot explain what your subjects refused to say. Even my coal has better labels."
         };
         if (notice is not null) roast = $"{notice} {roast}";
-        return new(roast, "Rewrite three vague subjects: name the change and its purpose. Then let the midnight keyboard rest.", true,
-            score.WorstCommits.Select(c => new RoastCommitComment(c.Commit.Id,
-                c.NaughtyPoints >= 50 ? "A mystery parcel for the sack. Name the change before the bells return."
-                : "A small smudge in the ledger. Give the next keeper a clearer trail.")).ToArray());
+        return new(AiResponseParser.PlainText(roast, 45),
+            "Rewrite three vague subjects: name the change and its purpose. Then let the midnight keyboard rest.", true,
+            score.WorstCommits.Select(c => new RoastCommitComment(c.Commit.Id, c.Comment)).ToArray());
     }
 }

@@ -49,9 +49,20 @@ public sealed class CommitScoringService : ICommitScoringService
                 Add(-10, "Conventional commit prefix");
             points = Math.Clamp(points, 0, 100);
             var badReasons = reasons.Where(r => r is not "Descriptive message" and not "Conventional commit prefix").ToArray();
-            var comment = badReasons.Length == 0
-                ? "A legible offering. Krampus reluctantly returns the ribbon."
-                : $"The ledger records {badReasons[0].ToLowerInvariant()}. A small bell tolls.";
+            var subject = string.Join(" ", Regex.Matches(line, @"[\p{L}\p{N}]+").Take(4)
+                .Select(word => word.Value.Length > 24 ? word.Value[..24] : word.Value));
+            if (subject.Length == 0) subject = "Unlabelled parcel";
+            var remark = badReasons.FirstOrDefault() switch
+            {
+                "Vague ritual words" => "A mystery parcel needs a proper label.",
+                "Fewer than ten characters" => "A subject this small leaves the ledger guessing.",
+                "Repeats the previous nonmerge message" => "The previous entry already rang this bell.",
+                "ALL CAPS shouting" => "The workshop heard you; now explain the change.",
+                "Profanity in the ledger" => "Soap for the ledger; details for the next keeper.",
+                "Authored between midnight and 04:59 local time" => "Midnight ink again; leave a trail for daylight.",
+                _ => "A legible offering; even Krampus can follow this trail."
+            };
+            var comment = $"{subject}: {remark}";
             scored.Add(new(commit, points, reasons, comment));
         }
         var total = scored.Count == 0 ? 0 : (int)Math.Round(scored.Average(c => c.NaughtyPoints), MidpointRounding.AwayFromZero);

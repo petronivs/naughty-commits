@@ -21,7 +21,18 @@ public sealed class AuditService(
         if (!IsValid(username))
             return new(null, new(AuditErrorKind.InvalidUsername, "That name will not fit the ledger. Enter a GitHub username, not a URL."));
         if (!request.ForceRefresh && await cache.GetAsync(username, request.UseDemo, cancellationToken) is { } cached)
-            return new(cached, FromCache: true);
+        {
+            if (request.UseDemo) return new(cached, FromCache: true);
+            // Cache GitHub evidence, not the authentication/settings-dependent verdict.
+            var refreshed = cached with
+            {
+                Username = username,
+                Verdict = await roast.RoastAsync(username, cached.Score, cancellationToken),
+                GeneratedAt = DateTimeOffset.UtcNow
+            };
+            await cache.SetAsync(refreshed, false, cancellationToken);
+            return new(refreshed, FromCache: true);
+        }
         AuditReport report;
         if (request.UseDemo) report = await demo.GetReportAsync(username, cancellationToken);
         else

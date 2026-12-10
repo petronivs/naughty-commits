@@ -33,7 +33,7 @@
             <div class="username-input"><span aria-hidden="true">@@</span><input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="39" placeholder="your-unfortunate-username" @bind="username" disabled="@isAuditing" aria-describedby="privacy-note" /></div>
             <button type="submit" class="button button-primary" disabled="@isAuditing">@(isAuditing ? "Judgment in progress…" : "Face Krampus") <span aria-hidden="true">↗</span></button>
         </div>
-        <p id="privacy-note" class="fine-print">Only public commit messages are inspected. With AI enabled, those messages and your username are sent to OpenRouter and a free model provider. AI is optional; no key is needed for the standard verdict.</p>
+        <p id="privacy-note" class="fine-print">Only public commit messages are inspected. With AI enabled, sampled messages and repository-qualified commit IDs are sent to OpenRouter and a free model provider. AI is optional; no key is needed for the standard verdict.</p>
     </form>
     <div class="demo-row"><span>Not ready to confess?</span><button class="text-button" type="button" disabled="@isAuditing" @onclick="DemoAsync">Try a demo sinner <span aria-hidden="true">→</span></button><span class="tag">Fictional · works offline</span></div>
     @if (isAuditing)
@@ -61,7 +61,7 @@
 @if (report is { } result)
 {
     <section class="verdict panel" aria-labelledby="verdict-title" @ref="verdictElement" tabindex="-1">
-        <div class="verdict-topline"><p class="eyebrow">The tribunal has spoken</p><span class="tag">@(result.Source == CommitSource.Demo ? "Fictional demo" : fromCache ? "Session-cached report" : "Public GitHub audit")</span></div>
+        <div class="verdict-topline"><p class="eyebrow">The tribunal has spoken</p><span class="tag">@(result.Source == CommitSource.Demo ? "Fictional demo" : fromCache ? "Cached GitHub evidence · fresh verdict" : "Public GitHub audit")</span></div>
         <div class="verdict-main">
             <div class="score-block">
                 <p class="eyebrow">Naughty score</p>
@@ -79,6 +79,14 @@
             <span class="status-dot" aria-hidden="true"></span>
             <span>@SourceLabel(result.Source) · @(result.Source == CommitSource.Demo ? "Canned demo verdict · no network" : result.Verdict.IsFallback ? "Built-in template roast · not live AI" : "Live AI roast via OpenRouter")</span>
         </div>
+        @if (result.Source != CommitSource.Demo && !result.Verdict.IsFallback && AiCommentCount(result) < result.Score.WorstCommits.Count)
+        {
+            <p class="notice" role="status">AI comments: @AiCommentCount(result)/@result.Score.WorstCommits.Count. Others are local.</p>
+        }
+        @if (result.Source != CommitSource.Demo && result.Verdict.IsFallback && useAi && hasApiKey)
+        {
+            <button type="button" class="text-button" disabled="@isAuditing" @onclick="RetryRoastAsync">Retry AI using cached GitHub evidence</button>
+        }
         <div class="evidence-heading"><h3>The evidence against you</h3><span>Up to 3 worst offenses</span></div>
         <ol class="commit-list">
             @foreach (var scored in result.Score.WorstCommits.Take(3))
@@ -95,6 +103,10 @@
                     <p class="commit-message">“@scored.Commit.FirstLine”</p>
                     <div class="reason-list">@foreach (var reason in scored.Reasons) { <span class="reason">@reason</span> }</div>
                     <p class="krampus-comment"><span aria-hidden="true">↳</span> @CommentFor(result, scored)</p>
+                    @if (result.Source != CommitSource.Demo)
+                    {
+                        <span class="fine-print">@(HasAiComment(result, scored) ? "Live AI comment" : "Local rules-based comment")</span>
+                    }
                 </li>
             }
         </ol>
@@ -105,14 +117,14 @@
 }
 
 <details class="settings panel" open="@settingsOpen">
-    <summary><span><span aria-hidden="true">⚙</span> The optional dark arts <span class="summary-note">AI roast settings</span></span><span class="settings-state">@(hasApiKey ? "Key connected" : "No key required")</span></summary>
+    <summary><span><span aria-hidden="true">⚙</span> The optional dark arts <span class="summary-note">AI roast settings</span></span><span class="settings-state">@(hasApiKey ? useAi ? "Key stored · AI enabled" : "Key stored · AI disabled" : "No key required")</span></summary>
     <div class="settings-content">
         <p>The ordinary tribunal is entirely free of artificial intelligence. For a more personal scolding, bring an OpenRouter key or sign in with OpenRouter. <strong>Never a GitHub key.</strong></p>
-        <p class="fine-print">Keys stay in this tab’s session storage, not local storage. AI requests send public commit messages and your username to OpenRouter and the selected free model provider. Provider data policies apply.</p>
-        <div class="auth-actions"><button type="button" class="button button-secondary" @onclick="SignInAsync" disabled="@settingsBusy">Sign in with OpenRouter ↗</button><span class="fine-print">Secure PKCE sign-in · optional</span></div>
+        <p class="fine-print">Keys stay in this tab’s session storage, not local storage. Saving a key or completing sign-in enables AI for subsequent real audits; it does not validate the key or send commits yet. AI requests send sampled public messages and repository-qualified commit IDs to OpenRouter and the selected free provider. Provider data policies apply.</p>
+        <div class="auth-actions"><button type="button" class="button button-secondary" @onclick="SignInAsync" disabled="@settingsBusy">Sign in &amp; enable AI ↗</button><span class="fine-print">Secure PKCE sign-in · optional</span></div>
         <form @onsubmit="SaveKeyAsync" @onsubmit:preventDefault>
             <label for="api-key">Or paste an OpenRouter API key</label>
-            <div class="settings-row"><input id="api-key" type="password" autocomplete="off" spellcheck="false" @bind="apiKeyInput" @bind:event="oninput" placeholder="Kept only for this browser session" disabled="@settingsBusy" /><button class="button button-secondary" type="submit" disabled="@(settingsBusy || string.IsNullOrWhiteSpace(apiKeyInput))">Save key</button></div>
+            <div class="settings-row"><input id="api-key" type="password" autocomplete="off" spellcheck="false" @bind="apiKeyInput" @bind:event="oninput" placeholder="Kept only for this browser session" disabled="@settingsBusy" /><button class="button button-secondary" type="submit" disabled="@(settingsBusy || string.IsNullOrWhiteSpace(apiKeyInput))">Save key &amp; enable AI</button></div>
         </form>
         <form @onsubmit="SaveSettingsAsync" @onsubmit:preventDefault>
             <label class="checkbox-label" for="use-ai"><input id="use-ai" type="checkbox" @bind="useAi" disabled="@settingsBusy" />Enable AI roasts for real audits</label>
@@ -141,7 +153,7 @@
     private string? auditNotice, settingsNotice, shareNotice;
     private AuditReport? report;
     private AuditError? auditError;
-    private bool prefillApplied, isAuditing, isSharing, settingsBusy, settingsOpen, hasApiKey, useAi, fromCache, animateVerdict, lastWasDemo, forceRefreshNextAudit;
+    private bool prefillApplied, isAuditing, isSharing, settingsBusy, settingsOpen, hasApiKey, useAi, fromCache, animateVerdict, lastWasDemo;
     private string lastUsername = "";
     private int loadingIndex;
     private static readonly string[] LoadingLines = ["Krampus is reading your force-pushes…", "Counting the lumps of technical debt…", "Consulting the ancient git blame…", "Weighing your excuses against the evidence…"];
@@ -173,7 +185,7 @@
             else if (wasCallback)
             {
                 settingsOpen = true;
-                settingsNotice = hasApiKey ? "OpenRouter connected for this tab. Choose whether to enable AI below; no audit has been run." : "Sign-in returned without a saved key. Try again or paste a key; the standard tribunal still works.";
+                settingsNotice = hasApiKey ? "OpenRouter key stored for this tab; AI is enabled. Run a real audit to test a live request. No commits have been sent yet." : "Sign-in returned without a saved key. Try again or paste a key; the standard tribunal still works.";
             }
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -209,6 +221,7 @@
     private Task SubmitAsync() => RunAuditAsync(false);
     private Task DemoAsync() => RunAuditAsync(true);
     private Task RetryAsync() => RunAuditAsync(lastWasDemo, true, lastUsername);
+    private Task RetryRoastAsync() => RunAuditAsync(false, retryUsername: report?.Username);
 
     private async Task RunAuditAsync(bool demo, bool forceRefresh = false, string? retryUsername = null)
     {
@@ -227,14 +240,13 @@
         var rotation = RotateLoadingAsync(cancellation.Token);
         try
         {
-            var result = await Audits.AuditAsync(new AuditRequest(submittedUsername, demo, forceRefresh || (!demo && forceRefreshNextAudit)), cancellation.Token);
+            var result = await Audits.AuditAsync(new AuditRequest(submittedUsername, demo, forceRefresh), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (result.IsSuccess)
             {
                 report = result.Report;
                 fromCache = result.FromCache;
                 animateVerdict = true;
-                if (!demo) forceRefreshNextAudit = false;
             }
             else auditError = result.Error ?? new AuditError(AuditErrorKind.Unexpected, "The ledger returned no verdict. Please try again.");
         }
@@ -294,8 +306,8 @@
         await WithSettingsAsync(async () => {
             await Auth.SetApiKeyAsync(key, lifetime.Token);
             hasApiKey = !string.IsNullOrWhiteSpace(await Auth.GetApiKeyAsync(lifetime.Token));
-            forceRefreshNextAudit = true;
-            settingsNotice = hasApiKey ? "Key saved for this tab only. Enable AI and save preferences to use it." : "The key was not saved. Check browser session storage permissions.";
+            useAi = (await Auth.GetSettingsAsync(lifetime.Token)).UseAiRoast;
+            settingsNotice = hasApiKey ? "Key stored for this tab; AI is enabled, not yet validated. Run a real audit to test it. Existing GitHub evidence is reused; the verdict is regenerated." : "The key was not saved. Check browser session storage permissions.";
         });
     }
 
@@ -310,7 +322,6 @@
         await WithSettingsAsync(async () => {
             await Auth.SaveSettingsAsync(new AuditSettings(useAi, model), lifetime.Token);
             aiModel = model;
-            forceRefreshNextAudit = true;
             settingsNotice = useAi && !hasApiKey ? "Preferences saved. Add an OpenRouter key for AI; until then, Krampus uses the built-in roast." : "Preferences saved. They apply to your next real audit. The demo always stays offline.";
         });
     }
@@ -325,7 +336,6 @@
         await Auth.SetApiKeyAsync(null, lifetime.Token);
         hasApiKey = false;
         useAi = false;
-        forceRefreshNextAudit = true;
         await Auth.SaveSettingsAsync(new AuditSettings(false), lifetime.Token);
         aiModel = "openrouter/free";
         settingsNotice = "Disconnected. The saved key is removed and AI is disabled.";
@@ -348,6 +358,10 @@
     private static string CommentFor(AuditReport current, ScoredCommit commit) =>
         current.Verdict.CommitComments?.FirstOrDefault(comment => comment.CommitId == commit.Commit.Id && !string.IsNullOrWhiteSpace(comment.Comment))?.Comment
         ?? (string.IsNullOrWhiteSpace(commit.Comment) ? "The ledger records this offense. Krampus raises one deeply disappointed eyebrow." : commit.Comment);
+    private static bool HasAiComment(AuditReport current, ScoredCommit commit) =>
+        !current.Verdict.IsFallback && current.Verdict.CommitComments?.Any(comment =>
+            comment.CommitId == commit.Commit.Id && !string.IsNullOrWhiteSpace(comment.Comment)) == true;
+    private static int AiCommentCount(AuditReport current) => current.Score.WorstCommits.Count(commit => HasAiComment(current, commit));
     private static string SourceLabel(CommitSource source) => source switch { CommitSource.Demo => "Source: fictional commits", CommitSource.Search => "Source: GitHub commit search", CommitSource.RepositoryFallback => "Source: public repository fallback", _ => "Source: public commits" };
     private static string ErrorTitle(AuditErrorKind kind) => kind switch { AuditErrorKind.InvalidUsername => "A proper name for the ledger, please.", AuditErrorKind.UnknownUser => "This sinner eludes the ledger.", AuditErrorKind.NoCommits => "No public evidence to weigh.", AuditErrorKind.RateLimited => "Even Krampus must wait his turn.", AuditErrorKind.Offline => "The winter has severed our connection.", _ => "A snag in the tribunal." };
 
