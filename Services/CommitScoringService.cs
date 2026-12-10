@@ -9,7 +9,7 @@ namespace NaughtyCommits.Services;
 /// consecutive near-duplicate +20, caps +15, profanity +20, local night +10;
 /// descriptive (at least 40 chars and six words) -15, conventional prefix -10.
 /// Clamp each commit to 0..100, average, round midpoint away from zero.
-/// Input order defines consecutive; worst ties retain input order.
+/// Input order defines consecutive; best and worst ties retain input order.
 /// Duplicate comparison lowercases, replaces non-ASCII-alphanumerics with spaces,
 /// trims and caps at 500 chars; Levenshtein distance must be at most
 /// max(1, floor(longer length / 5)). Exact normalized matches also qualify.
@@ -67,7 +67,25 @@ public sealed class CommitScoringService : ICommitScoringService
         }
         var total = scored.Count == 0 ? 0 : (int)Math.Round(scored.Average(c => c.NaughtyPoints), MidpointRounding.AwayFromZero);
         return new(total, NaughtyRanks.FromScore(total), scored.Count,
-            scored.OrderByDescending(c => c.NaughtyPoints).Take(3).ToArray());
+            scored.OrderByDescending(c => c.NaughtyPoints).Take(3).ToArray())
+        {
+            BestCommits = scored.OrderBy(c => c.NaughtyPoints).Take(3)
+                .Select(c => c with { Comment = SantaComment(c) }).ToArray()
+        };
+    }
+
+    private static string SantaComment(ScoredCommit commit)
+    {
+        var descriptive = commit.Reasons.Contains("Descriptive message");
+        var conventional = commit.Reasons.Contains("Conventional commit prefix");
+        return (descriptive, conventional) switch
+        {
+            (true, true) => "A descriptive-length subject and conventional prefix: two small gifts for the ledger. Ho, reasonably ho.",
+            (true, false) => "This subject earns the descriptive-length credit. Santa found a little extra wrapping in the ledger.",
+            (false, true) => "A conventional prefix labels this parcel; Santa appreciates a little structure, even when other rules grumble.",
+            _ when commit.NaughtyPoints > 10 => "Among this batch’s least naughty messages. Santa offers relative mercy, not a clean bill.",
+            _ => "One of this batch’s least naughty parcels. A little seasonal mercy; no grand claims about the contents."
+        };
     }
 
     private static bool NearDuplicate(string left, string right)

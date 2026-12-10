@@ -58,6 +58,7 @@ CommitFetchResult(IReadOnlyList<CommitRecord> Commits, CommitSource Source, Audi
 // Computed: bool IsSuccess.
 ScoredCommit(CommitRecord Commit, int NaughtyPoints, IReadOnlyList<string> Reasons, string Comment)
 AuditScore(int Score, NaughtyRank Rank, int EvaluatedCommitCount, IReadOnlyList<ScoredCommit> WorstCommits)
+// Init property: IReadOnlyList<ScoredCommit> BestCommits = [] (local Santa comments).
 RoastCommitComment(string CommitId, string Comment)
 RoastVerdict(string Roast, string Penance, bool IsFallback,
     IReadOnlyList<RoastCommitComment>? CommitComments = null)
@@ -82,6 +83,10 @@ AuditSettings(bool UseAiRoast = false, string AiModel = "openrouter/free")
   original URL, and author `DateTimeOffset` including its own offset.
 - WorstCommits contains at most three nonmerge commits, with deterministic tie
   handling and a comment for each. EvaluatedCommitCount excludes merges.
+- BestCommits contains up to three lowest-scoring commits from the same scoring
+  pass, ascending points with stable input-order ties. It may overlap WorstCommits.
+  Its ScoredCommit clones have separate local Santa comments based only on rule
+  evidence; no AI request, score, or roast-input changes.
 - No extra commit sample property is required. `IRoastService` receives
   `score.WorstCommits` (at most three; any future sample must not exceed 15).
   Optional verdict `CommitComments` maps AI comments by stable `CommitId` to

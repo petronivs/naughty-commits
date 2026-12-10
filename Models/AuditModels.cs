@@ -67,7 +67,10 @@ public sealed record AuditScore(
     int Score,
     NaughtyRank Rank,
     int EvaluatedCommitCount,
-    IReadOnlyList<ScoredCommit> WorstCommits);
+    IReadOnlyList<ScoredCommit> WorstCommits)
+{
+    public IReadOnlyList<ScoredCommit> BestCommits { get; init; } = [];
+}
 
 public sealed record RoastCommitComment(string CommitId, string Comment);
 

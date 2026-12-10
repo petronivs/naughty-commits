@@ -112,7 +112,7 @@ let browser;
         { timeout: 65000 });
     await page.waitForTimeout(500);
     const prose = await page.locator(".roast").textContent().catch(() => "");
-    const comments = await page.locator(".commit-card > .fine-print").allTextContents();
+    const comments = await page.locator(".krampus-evidence .commit-card > .fine-print").allTextContents();
     const provenance = await page.locator(".report-provenance").innerText().catch(() => "");
     const penance = await page.locator(".penance p").textContent().catch(() => "");
     const spokenComments = await page.locator(".krampus-comment").allTextContents();

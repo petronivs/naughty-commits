@@ -101,7 +101,9 @@
         {
             <button type="button" class="text-button" disabled="@tribunalBusy" @onclick="RetryRoastAsync">Retry AI using cached GitHub evidence</button>
         }
-        <div class="evidence-heading"><h3>The evidence against you</h3><span>Up to 3 worst offenses</span></div>
+        <div class="evidence-columns">
+        <section class="krampus-evidence" aria-labelledby="krampus-evidence-title">
+        <div class="evidence-heading"><h3 id="krampus-evidence-title">The evidence against you</h3><span>Up to 3 worst offenses</span></div>
         <ol class="commit-list">
             @foreach (var scored in result.Score.WorstCommits.Take(3))
             {
@@ -124,6 +126,38 @@
                 </li>
             }
         </ol>
+        @if (result.Score.WorstCommits.Count == 0)
+        {
+            <p class="fine-print">No eligible non-merge messages in this sample.</p>
+        }
+        </section>
+        <section class="santa-evidence" aria-labelledby="santa-evidence-title">
+            <div class="evidence-heading"><h3 id="santa-evidence-title">Santa’s rebuttal</h3><span>Best of this sample</span></div>
+            <p class="fine-print santa-intro">Up to 3 least naughty messages from the same sample, not the whole account. Small samples and ties can appear on both lists.</p>
+            <ol class="commit-list santa-list">
+                @foreach (var scored in result.Score.BestCommits.Take(3))
+                {
+                    <li class="commit-card santa-card">
+                        <div class="commit-meta">
+                            <span>@scored.Commit.Repository</span>
+                            @if (SafeGitHubUrl(scored.Commit.Url) is { } santaUrl)
+                            {
+                                <a href="@santaUrl" target="_blank" rel="noopener noreferrer" aria-label="@($"View commit {ShortSha(scored.Commit.Sha)} on GitHub (opens in a new tab)")">@ShortSha(scored.Commit.Sha) ↗</a>
+                            }
+                            else { <span>@ShortSha(scored.Commit.Sha)</span> }
+                        </div>
+                        <p class="commit-message">“@scored.Commit.FirstLine”</p>
+                        <p class="santa-comment">@scored.Comment</p>
+                        <span class="fine-print">Local rules-based Santa comment</span>
+                    </li>
+                }
+            </ol>
+            @if (result.Score.BestCommits.Count == 0)
+            {
+                <p class="fine-print">No eligible non-merge messages for Santa to weigh in this sample.</p>
+            }
+        </section>
+        </div>
         <div class="penance"><span aria-hidden="true">✧</span><div><h3>Your penance</h3><p>@result.Verdict.Penance</p></div></div>
         <div class="share-row"><button type="button" class="button button-secondary" @onclick="ShareAsync" disabled="@isSharing">@(isSharing ? "Preparing confession…" : "Share your sentence ↗")</button><span class="fine-print">A username link, never your key. Opening it does not run an audit.</span></div>
         <p class="share-status" role="status" aria-live="polite">@shareNotice</p>

@@ -7,3 +7,5 @@
 @media(max-width:370px){.hero{grid-template-columns:1fr}.portrait{position:absolute;right:-.5rem;top:1.6rem;width:43%;opacity:.6;z-index:-1}.hero-copy{position:relative}.hero-description,.hero-note{margin-right:0}.hero h1{font-size:3.8rem}.hero-subtitle{max-width:70%}.hero .eyebrow{max-width:70%}.portrait-caption{display:none}.tiny-seal{display:none}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .random-user-row{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap;margin-top:1rem}.random-user-row .button{flex-shrink:0}.random-user-row .fine-print{flex:1;min-width:12rem}
+.evidence-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.4rem}.evidence-columns>section{min-width:0}.santa-evidence h3{color:var(--gold)}.santa-intro{margin-bottom:1rem}.santa-card{background:#1b3025;border-color:#637348}.santa-comment{font-family:Georgia,serif;font-style:italic;color:#ead6a7;margin:.7rem 0 .4rem;line-height:1.6}.santa-card .commit-meta{color:#c6ccb7}
+@media(max-width:800px){.evidence-columns{grid-template-columns:1fr;gap:0}}

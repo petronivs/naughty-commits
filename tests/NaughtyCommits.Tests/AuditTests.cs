@@ -18,6 +18,11 @@ public sealed class AuditTests
         Assert.False(first.FromCache);
         Assert.Equal(CommitSource.Demo, first.Report!.Source);
         Assert.NotEmpty(first.Report.Score.WorstCommits);
+        Assert.Equal(3, first.Report.Score.BestCommits.Count);
+        Assert.Equal("feat(sleigh): validate delivery routes before departure",
+            first.Report.Score.BestCommits[0].Commit.FirstLine);
+        Assert.Contains("conventional prefix", first.Report.Score.BestCommits[0].Comment);
+        Assert.All(first.Report.Score.BestCommits, c => Assert.Equal("winter-workshop/sleigh", c.Commit.Repository));
         Assert.All(first.Report.Score.WorstCommits, c => Assert.Equal("winter-workshop/sleigh", c.Commit.Repository));
         var second = await service.AuditAsync(new("example", UseDemo: true));
         Assert.True(second.FromCache);

@@ -74,11 +74,19 @@ An all-merge sample has a score of zero.
 | 50-74 | Birch Switch |
 | 75-100 | In the Sack |
 
-The cards show the **three highest-scoring commits**, not necessarily the three
+Krampus’s cards show the **three highest-scoring commits**, not necessarily the three
 newest. Ties preserve input order, normally favoring newer author dates. Fewer
 than three eligible commits produce fewer cards. GitHub evidence is cached for
 the app session: rerunning regenerates the roast but reuses the sample.
 Reload the app to fetch a fresh sample.
+
+Alongside them, **Santa’s rebuttal** shows up to three **lowest-scoring** nonmerge
+messages from that same sample, ascending by points with input-order ties.
+Both lists can overlap, especially with ties or small samples. Santa’s concise
+comments are always local rules-based counterpoints: earned descriptive/prefix
+credits, or honest “least naughty in this batch” mercy—not claims about ability.
+There is no extra fetch, AI request, or separate score; the offline demo includes
+Santa too. An empty eligible sample displays no invented commits.
 
 The authoritative rules and full profanity list are in
 [`Services/CommitScoringService.cs`](Services/CommitScoringService.cs).
@@ -129,7 +137,14 @@ no automatic audit/AI, preserved input/verdict on errors and offline demo):
 APP_URL=https://petronivs.github.io/naughty-commits/ TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-random-user.cjs
 ```
 
-Release verification: 123 unit cases and Release publish pass. The random-user
+For Santa’s mocked same-sample ranking, escaped subjects, responsive columns,
+cache reuse and zero-network offline demo (target the local build):
+
+```sh
+APP_URL=http://127.0.0.1:5189/naughty-commits/ TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-santa.cjs
+```
+
+Release verification: 132 unit cases and Release publish pass. The Santa, random-user
 and AI regression browsers use intercepted endpoints, not live inference.
 Headless Chromium
 verified a real public GitHub audit without a key, zero-network demo, mobile

@@ -34,7 +34,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         await page.getByRole("button", { name: /Try a demo sinner/ }).click();
         await page.locator("#verdict-title").waitFor();
         assert.equal(await page.locator("#verdict-title").textContent(), "Birch Switch");
-        assert.equal(await page.locator(".commit-card").count(), 3);
+        assert.equal(await page.locator(".krampus-evidence .commit-card").count(), 3);
+        assert.equal(await page.locator(".santa-card").count(), 3);
         assert.match(await page.locator(".score").getAttribute("aria-label"), /55 out of 100/);
         assert.equal(apiRequests.length, 0, "Fictional demo must make zero API/auth calls");
         await page.screenshot({ path: "artifacts/desktop-demo.png", fullPage: true });
@@ -50,7 +51,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         assert.equal(await page.locator("#username").inputValue(), "offline-sinner");
         await page.getByRole("button", { name: /Try a demo sinner/ }).click();
         await page.locator("#verdict-title").waitFor();
-        assert.equal(await page.locator(".commit-card").count(), 3);
+        assert.equal(await page.locator(".krampus-evidence .commit-card").count(), 3);
+        assert.equal(await page.locator(".santa-card").count(), 3);
         assert.equal(apiRequests.length, 0, "Offline demo must not attempt API/auth calls");
         await page.goto(`${base}offline-route?user=offline-sinner`);
         await page.getByText("That trail ends in a snowdrift.", { exact: false }).waitFor({ timeout: 5000 }).catch(async () => {

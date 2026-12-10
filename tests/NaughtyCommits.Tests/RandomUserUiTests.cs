@@ -17,6 +17,37 @@ namespace NaughtyCommits.Tests;
 public sealed class RandomUserUiTests
 {
     [Fact]
+    public async Task Santa_renders_same_sample_as_plain_text_without_extra_requests()
+    {
+        var traffic = new Traffic();
+        await WithHome(traffic, async (home, root) =>
+        {
+            Set(home, "username", "test-user");
+            await Invoke(home, "SubmitAsync");
+            var report = Assert.IsType<AuditReport>(Get(home, "report"));
+            Assert.Single(report.Score.BestCommits);
+            await home.RenderAsync();
+            var html = root.ToHtmlString();
+            Assert.Contains("Santa’s rebuttal", WebUtility.HtmlDecode(html));
+            Assert.Contains("Local rules-based Santa comment", html);
+            Assert.Contains("same sample, not the whole account", html);
+            Assert.Contains("santa-card", html);
+            Assert.Equal(1, traffic.Searches);
+            Assert.Equal(0, traffic.AiRequests);
+            var malicious = ScoringTests.Commit("<img src=x onerror=alert(1)>", "unsafe") with { Url = "javascript:alert(1)" };
+            Set(home, "report", report with { Score = new CommitScoringService().Score([malicious]) });
+            await home.RenderAsync();
+            html = root.ToHtmlString();
+            Assert.Contains("&lt;img src=x onerror=alert(1)&gt;", html);
+            Assert.DoesNotContain("<img src=x", html);
+            Assert.DoesNotContain("href=\"javascript:", html);
+            Set(home, "report", report with { Score = new CommitScoringService().Score([]) });
+            await home.RenderAsync();
+            Assert.Contains("No eligible non-merge messages for Santa", root.ToHtmlString());
+        });
+    }
+
+    [Fact]
     public async Task Picker_fills_input_without_audit_or_AI_even_when_AI_is_enabled()
     {
         var traffic = new Traffic();
