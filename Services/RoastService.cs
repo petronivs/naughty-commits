@@ -51,7 +51,9 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
                         new { role = "system", content = system },
                         new { role = "user", content = JsonSerializer.Serialize(new { score = score.Score, rank = score.Rank.DisplayName(), commits = sample }) }
                     },
-                    max_tokens = 450,
+                    // Router reasoning models share this budget with visible JSON output.
+                    max_tokens = 1600,
+                    reasoning = new { effort = "low", exclude = true },
                     temperature = 0.7
                 });
                 using var response = await http.SendAsync(request, timeout.Token);
@@ -59,7 +61,11 @@ public sealed class RoastService(HttpClient http, IAuthSettingsService auth) : I
                 try
                 {
                     using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-                    var content = document.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+                    var choice = document.RootElement.GetProperty("choices")[0];
+                    if (choice.TryGetProperty("finish_reason", out var finish) && finish.ValueKind == JsonValueKind.String &&
+                        finish.GetString() == "length")
+                        return BuiltIn(score, "AI exhausted its output budget before finishing. Try another free model; no complete live verdict was received.");
+                    var content = choice.GetProperty("message").GetProperty("content").GetString();
                     return AiResponseParser.Parse(content ?? "", sample.Select((_, i) => score.WorstCommits[i].Commit).ToArray());
                 }
                 catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)

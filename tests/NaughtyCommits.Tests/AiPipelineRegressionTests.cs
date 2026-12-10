@@ -150,6 +150,24 @@ public sealed class AiPipelineRegressionTests
     }
 
     [Fact]
+    public async Task Reasoning_budget_exhaustion_is_actionable_and_not_misclassified_as_bad_json()
+    {
+        var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                {"choices":[{"finish_reason":"length","message":{"content":null}}],
+                 "usage":{"completion_tokens":450,"completion_tokens_details":{"reasoning_tokens":450}}}
+                """)
+        }));
+        var verdict = await EnabledRoast(handler);
+        Assert.True(verdict.IsFallback);
+        Assert.Contains("exhausted its output budget", verdict.Roast);
+        Assert.DoesNotContain("invalid JSON", verdict.Roast);
+        Assert.Equal(1, handler.Count);
+        AssertBudget(verdict, new CommitScoringService().Score(Commits));
+    }
+
+    [Fact]
     public async Task Caller_cancellation_propagates_instead_of_becoming_an_ai_timeout()
     {
         using var cancellation = new CancellationTokenSource();
@@ -361,6 +379,9 @@ public sealed class AiPipelineRegressionTests
             LastModel = body.RootElement.GetProperty("model").GetString();
             Assert.True(LastModel == "openrouter/free" || LastModel!.EndsWith(":free", StringComparison.Ordinal));
             Assert.DoesNotContain("test-only-placeholder", body.RootElement.GetProperty("messages").GetRawText());
+            Assert.Equal(1600, body.RootElement.GetProperty("max_tokens").GetInt32());
+            Assert.Equal("low", body.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+            Assert.True(body.RootElement.GetProperty("reasoning").GetProperty("exclude").GetBoolean());
             using var evidence = JsonDocument.Parse(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
             Assert.Equal(3, evidence.RootElement.GetProperty("commits").GetArrayLength());
             return await respond(request, cancellationToken);

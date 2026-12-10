@@ -148,6 +148,12 @@ Preserve the source index base path `/naughty-commits/`.
   rank, roast, three worst commits/comments, penance, demo option.
 
 ## Local memory and reference index
+- Local integration credentials: `openrouter.test.local.json` at the project root,
+  outside `wwwroot`, gitignored and excluded from project inputs. The user may
+  populate `apiKey` for authorized OpenRouter testing; `model` defaults to
+  `openrouter/free` and `username` selects the public GitHub account. Test code may
+  load this file directly, but never display its contents, echo the key, include
+  it in tool arguments or logs, copy it into browser assets, or commit it.
 - Team: `.squad/team.md`; routing/ownership: `.squad/routing.md`.
 - Own charter: `.squad/agents/{lead,frontend,services,quality-deploy}/charter.md`.
 - Shared decisions: `.squad/decisions.md`; propose new decisions in

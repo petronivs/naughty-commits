@@ -49,11 +49,36 @@ For the mocked AI activation/cache regression (no real credentials or API calls)
 TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-ai-regression.cjs
 ```
 
-Release verification: 93 unit cases and Release publish pass. Headless Chromium
+Release verification: 94 unit cases and Release publish pass. Headless Chromium
 verified a real public GitHub audit without a key, zero-network demo, mobile
 layout, offline reload/navigation, callback cleanup, and no PWA installability
-errors. OpenRouter inference uses mocked HTTP tests; live inference, a real OAuth
-exchange, and OS-level app installation have not been verified.
+errors. An authorized real-provider browser test of the patched local build
+returned HTTP 200 with three known AI comments displayed and no local fallbacks.
+A real OAuth exchange and OS-level app installation have not been verified.
+
+### Optional authorized live AI check
+
+The original free-router failure returned HTTP 200 but exhausted its 450-token
+budget on reasoning, leaving no visible JSON. Requests now allow 1,600 total
+tokens with low reasoning effort and reasoning excluded from visible output.
+Output-budget exhaustion has a specific fallback notice rather than being
+reported as malformed JSON. Model availability and provider quotas still apply.
+
+Only with explicit authorization, populate the gitignored root
+`openrouter.test.local.json` using the `apiKey`, optional `model` (free models
+only), and optional public `username` fields. Never put this file in `wwwroot`,
+commit it, or print its contents. The opt-in harness reads credentials directly
+into memory, disables debug logging and emits only sanitized status/counts;
+it creates no screenshots or traces. It is not run by the deployment workflow.
+This command makes a real provider request:
+
+```sh
+TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" MAX_INFERENCE_ATTEMPTS=1 node tests/live-ai-check.cjs
+```
+
+Set `APP_URL` to target a separately published patched build. Browser/runtime
+prerequisites are the same as the smoke tests above. No live key belongs in
+command arguments or environment variables.
 
 ## Privacy and limits
 

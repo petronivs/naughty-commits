@@ -37,6 +37,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         assert.equal(request.headers().authorization, `Bearer ${placeholder}`);
         const body = request.postDataJSON();
         assert.equal(body.model, "openrouter/free");
+        assert.equal(body.max_tokens, 1600);
+        assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
         assert.ok(!body.messages[1].content.includes(placeholder), "Key must not enter prompt data");
         const evidence = JSON.parse(body.messages[1].content).commits;
         assert.equal(evidence.length, 3);

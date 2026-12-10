@@ -21,6 +21,7 @@ TestResults/
 !.env.example
 **/secrets.json
 **/appsettings.Local.json
+/openrouter.test.local.json
 *.user
 *.suo
 *.pfx
