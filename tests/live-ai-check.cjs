@@ -41,11 +41,19 @@ let browser;
         responses.push(summary);
         try {
             const request = response.request().postDataJSON();
+            summary.requestedModel = request.model;
+            summary.maxTokens = Number.isFinite(request.max_tokens) ? request.max_tokens : null;
+            summary.reasoningEnabled = typeof request.reasoning?.enabled === "boolean" ? request.reasoning.enabled : null;
+            summary.requiresParameters = request.provider?.require_parameters === true;
+            summary.schemaRequested = request.response_format?.type === "json_schema";
             const data = JSON.parse(request.messages.find(message => message.role === "user").content);
             const allowed = new Set(data.commits.map(commit => commit.commitId));
             const shas = new Set(data.commits.map(commit => commit.commitId.split(":").at(-1)));
             summary.sentCommits = allowed.size;
             const envelope = await response.json();
+            summary.selectedModel = typeof envelope.model === "string" && envelope.model.length < 160 &&
+                /^[a-z0-9][a-z0-9._-]*\/[a-z0-9._:/-]+$/i.test(envelope.model) && !envelope.model.includes(config.apiKey)
+                ? envelope.model : "unavailable";
             summary.hasError = Boolean(envelope.error);
             const choice = envelope.choices?.[0];
             const finish = choice?.finish_reason;
@@ -106,6 +114,10 @@ let browser;
     const prose = await page.locator(".roast").textContent().catch(() => "");
     const comments = await page.locator(".commit-card > .fine-print").allTextContents();
     const provenance = await page.locator(".report-provenance").innerText().catch(() => "");
+    const penance = await page.locator(".penance p").textContent().catch(() => "");
+    const spokenComments = await page.locator(".krampus-comment").allTextContents();
+    const voiceWords = [prose, penance, ...spokenComments.map(comment => comment.replace(/^↳\s*/, ""))]
+        .join(" ").trim().split(/\s+/).filter(Boolean).length;
     console.log(JSON.stringify({
         navigationStatus: navigation.status(), explicitEnableConsent, aiEnabled,
         inferenceAttempts: attempts, responses,
@@ -115,6 +127,8 @@ let browser;
         displayedHttpCode: prose.match(/HTTP (400|401|402|403|404|408|429|500|502|503|504)/)?.[1] || null,
         displayedTimeout: /timed out|25-second/.test(prose),
         displayedParseFailure: /invalid JSON|unreadable/.test(prose),
+        displayedBudgetFailure: /output\/reasoning limit|output budget/.test(prose),
+        voiceWords,
         auditError: await page.locator('[role="alert"]').count() > 0
     }));
 })().catch(() => {

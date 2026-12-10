@@ -37,13 +37,21 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         assert.equal(request.headers().authorization, `Bearer ${placeholder}`);
         const body = request.postDataJSON();
         assert.equal(body.model, "openrouter/free");
-        assert.equal(body.max_tokens, 1600);
-        assert.deepEqual(body.reasoning, { effort: "low", exclude: true });
+        assert.equal(body.max_tokens, 2048);
+        assert.deepEqual(body.reasoning, { enabled: false, exclude: true });
+        assert.deepEqual(body.provider, { require_parameters: true });
+        assert.equal(body.response_format.type, "json_schema");
+        assert.equal(body.response_format.json_schema.strict, true);
         assert.ok(!body.messages[1].content.includes(placeholder), "Key must not enter prompt data");
         const evidence = JSON.parse(body.messages[1].content).commits;
         assert.equal(evidence.length, 3);
         assert.deepEqual(evidence.map(commit => commit.commitId).sort(),
             ["test/repo:commit0", "test/repo:commit1", "test/repo:commit2"]);
+        const schema = body.response_format.json_schema.schema;
+        assert.deepEqual(schema.properties.worst.items.properties.commitId.enum.slice().sort(),
+            evidence.map(commit => commit.commitId).sort());
+        assert.equal(schema.properties.worst.minItems, evidence.length);
+        assert.equal(schema.properties.worst.maxItems, evidence.length);
         if (aiRequests === 2) return route.fulfill({ status: 401, headers, json: { error: "Rejected" } });
         const worst = (aiRequests === 3 ? evidence.slice(0, 1) : evidence)
             .map((commit, index) => ({ commitId: commit.commitId, comment: `Mock oracle evidence number ${index + 1}.` }));

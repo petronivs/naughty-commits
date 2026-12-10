@@ -49,20 +49,30 @@ For the mocked AI activation/cache regression (no real credentials or API calls)
 TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-ai-regression.cjs
 ```
 
-Release verification: 94 unit cases and Release publish pass. Headless Chromium
+Release verification: 102 unit cases and Release publish pass. Headless Chromium
 verified a real public GitHub audit without a key, zero-network demo, mobile
 layout, offline reload/navigation, callback cleanup, and no PWA installability
-errors. An authorized real-provider browser test of the patched local build
-returned HTTP 200 with three known AI comments displayed and no local fallbacks.
+errors. Three authorized real-provider browser audits of the patched local build
+each returned HTTP 200, three known AI comments, no local fallbacks and zero
+reasoning tokens. All selected the same free model; cross-model diversity has
+not been verified.
 A real OAuth exchange and OS-level app installation have not been verified.
 
 ### Optional authorized live AI check
 
 The original free-router failure returned HTTP 200 but exhausted its 450-token
-budget on reasoning, leaving no visible JSON. Requests now allow 1,600 total
-tokens with low reasoning effort and reasoning excluded from visible output.
-Output-budget exhaustion has a specific fallback notice rather than being
-reported as malformed JSON. Model availability and provider quotas still apply.
+budget on reasoning, leaving no visible JSON. Requests now explicitly disable
+optional reasoning (`reasoning.enabled=false`, `exclude=true`), require supported
+parameters (`provider.require_parameters=true`), and request strict JSON schema
+with the supplied commit IDs as the only allowed IDs.
+
+The initial budget is 2,048 tokens. Truncation or malformed JSON permits one
+compact corrective attempt with 4,096 tokens: at most two requests total,
+sharing one 25-second deadline. HTTP errors, network failures and timeouts are
+not retried. Exhaustion has a specific safe fallback notice rather than being
+silently presented as a live roast. Provider capacity, mandatory reasoning or
+unsupported structured output can still cause local fallback; only free models
+are requested, and no paid fallback is used.
 
 Only with explicit authorization, populate the gitignored root
 `openrouter.test.local.json` using the `apiKey`, optional `model` (free models

@@ -150,7 +150,7 @@ public sealed class AiPipelineRegressionTests
     }
 
     [Fact]
-    public async Task Reasoning_budget_exhaustion_is_actionable_and_not_misclassified_as_bad_json()
+    public async Task Repeated_reasoning_budget_exhaustion_is_actionable_and_not_misclassified_as_bad_json()
     {
         var handler = new Handler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
@@ -161,9 +161,9 @@ public sealed class AiPipelineRegressionTests
         }));
         var verdict = await EnabledRoast(handler);
         Assert.True(verdict.IsFallback);
-        Assert.Contains("exhausted its output budget", verdict.Roast);
+        Assert.Contains("output/reasoning limit after two attempts", verdict.Roast);
         Assert.DoesNotContain("invalid JSON", verdict.Roast);
-        Assert.Equal(1, handler.Count);
+        Assert.Equal(2, handler.Count);
         AssertBudget(verdict, new CommitScoringService().Score(Commits));
     }
 
@@ -276,6 +276,46 @@ public sealed class AiPipelineRegressionTests
         });
     }
 
+    [Fact]
+    public async Task Home_renders_three_live_comments_after_one_corrective_truncation_retry()
+    {
+        var browser = new Browser();
+        var attempts = 0;
+        var handler = new Handler((_, _) => Task.FromResult(++attempts == 1
+            ? new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"choices":[{"finish_reason":"length","message":{"content":null}}]}""")
+            }
+            : Success()));
+        using var http = new HttpClient(handler);
+        var services = new ServiceCollection().AddLogging();
+        services.AddSingleton<IJSRuntime>(browser);
+        services.AddSingleton<NavigationManager>(new Navigation());
+        services.AddSingleton(http);
+        services.AddNaughtyCommitsServices();
+        services.AddScoped<IGitHubCommitService, GitHub>();
+        await using var provider = services.BuildServiceProvider();
+        await using var renderer = new HtmlRenderer(provider, provider.GetRequiredService<ILoggerFactory>());
+        await renderer.Dispatcher.InvokeAsync(async () =>
+        {
+            var root = await renderer.RenderComponentAsync<CaptureHome>();
+            var home = CaptureHome.Current!;
+            Set(home, "apiKeyInput", "test-only-placeholder");
+            await Invoke(home, "SaveKeyAsync");
+            Set(home, "username", "example");
+            await Invoke(home, "SubmitAsync");
+            await home.RenderAsync();
+            var html = root.ToHtmlString();
+            Assert.Equal(2, handler.Count);
+            Assert.Equal(3, html.Split("Live AI comment").Length - 1);
+            Assert.DoesNotContain("Local rules-based comment", html);
+            Assert.Contains("Routes need a map.", html);
+            Assert.Contains("A winter chronicle.", html);
+            Assert.Contains("A bell with purpose.", html);
+            Assert.Equal(1, ((GitHub)provider.GetRequiredService<IGitHubCommitService>()).Count);
+        });
+    }
+
     private static async Task<RoastVerdict> EnabledRoast(Handler handler)
     {
         var browser = new Browser();
@@ -379,8 +419,9 @@ public sealed class AiPipelineRegressionTests
             LastModel = body.RootElement.GetProperty("model").GetString();
             Assert.True(LastModel == "openrouter/free" || LastModel!.EndsWith(":free", StringComparison.Ordinal));
             Assert.DoesNotContain("test-only-placeholder", body.RootElement.GetProperty("messages").GetRawText());
-            Assert.Equal(1600, body.RootElement.GetProperty("max_tokens").GetInt32());
-            Assert.Equal("low", body.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+            Assert.Contains(body.RootElement.GetProperty("max_tokens").GetInt32(), new[] { 2048, 4096 });
+            Assert.False(body.RootElement.GetProperty("reasoning").GetProperty("enabled").GetBoolean());
+            Assert.False(body.RootElement.GetProperty("reasoning").TryGetProperty("effort", out _));
             Assert.True(body.RootElement.GetProperty("reasoning").GetProperty("exclude").GetBoolean());
             using var evidence = JsonDocument.Parse(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
             Assert.Equal(3, evidence.RootElement.GetProperty("commits").GetArrayLength());
