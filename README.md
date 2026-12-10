@@ -1,5 +1,7 @@
 # Naughty Commits
 
+> Built during the **GlobalAI Milwaukee Holiday Hackathon 2026**.
+
 **[Open the live app](https://petronivs.github.io/naughty-commits/)** — let Krampus
 audit your public GitHub commit messages. No account or API key required.
 Try the clearly fictional demo; install the PWA to revisit it offline after the
