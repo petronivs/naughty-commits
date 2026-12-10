@@ -61,7 +61,8 @@ AuditScore(int Score, NaughtyRank Rank, int EvaluatedCommitCount, IReadOnlyList<
 // Init property: IReadOnlyList<ScoredCommit> BestCommits = [] (local Santa comments).
 RoastCommitComment(string CommitId, string Comment)
 RoastVerdict(string Roast, string Penance, bool IsFallback,
-    IReadOnlyList<RoastCommitComment>? CommitComments = null)
+    IReadOnlyList<RoastCommitComment>? CommitComments = null,
+    IReadOnlyList<RoastCommitComment>? BestCommitComments = null)
 AuditReport(string Username, AuditScore Score, RoastVerdict Verdict, DateTimeOffset GeneratedAt, CommitSource Source)
 AuditRequest(string Username, bool UseDemo = false, bool ForceRefresh = false)
 AuditResult(AuditReport? Report, AuditError? Error = null, bool FromCache = false)
@@ -86,12 +87,15 @@ AuditSettings(bool UseAiRoast = false, string AiModel = "openrouter/free")
 - BestCommits contains up to three lowest-scoring commits from the same scoring
   pass, ascending points with stable input-order ties. It may overlap WorstCommits.
   Its ScoredCommit clones have separate local Santa comments based only on rule
-  evidence; no AI request, score, or roast-input changes.
-- No extra commit sample property is required. `IRoastService` receives
-  `score.WorstCommits` (at most three; any future sample must not exceed 15).
+  evidence. Both card lists display their original C# NaughtyPoints/100.
+- `IRoastService` receives worst and best targets (up to three each), deduplicated
+  into at most six input records within the existing 15-record ceiling.
+  Santa uses the SAME OpenRouter request, with separate role-specific ID schemas.
   Optional verdict `CommitComments` maps AI comments by stable `CommitId` to
   those known input commits only. Services drops unknown/duplicate IDs; Frontend
   uses a matching verdict comment or falls back to `ScoredCommit.Comment`.
+  Optional `BestCommitComments` analogously maps Santa comments only to known best
+  IDs; missing/invalid comments retain per-card labeled local Santa fallbacks.
 - `AuditSettings.AiModel` defaults to `openrouter/free`; constructor and init
   reject anything except that exact ID or a nonblank ID ending in `:free`.
   There is no configurable endpoint. Services must send inference only to

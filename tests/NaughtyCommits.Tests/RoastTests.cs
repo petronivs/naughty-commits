@@ -59,6 +59,39 @@ public sealed class RoastTests
     }
 
     [Fact]
+    public async Task Both_voices_share_one_deduplicated_request_with_separate_role_schemas_and_unchanged_scores()
+    {
+        var score = new CommitScoringService().Score(Enumerable.Range(1, 10)
+            .Select(i => ScoringTests.Commit(i < 5 ? "fix" : "docs: winter ledger", i.ToString())).ToArray());
+        var originalPoints = score.WorstCommits.Concat(score.BestCommits).Select(c => c.NaughtyPoints).ToArray();
+        var handler = new Handler(async request =>
+        {
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            using var data = JsonDocument.Parse(body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!);
+            var sample = data.RootElement.GetProperty("commits").EnumerateArray().Select(c => c.GetProperty("commitId").GetString()).ToArray();
+            Assert.InRange(sample.Length, 1, 6);
+            Assert.Equal(sample.Length, sample.Distinct().Count());
+            var schema = body.RootElement.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema");
+            Assert.Contains("best", schema.GetProperty("required").EnumerateArray().Select(x => x.GetString()));
+            foreach (var (role, targets) in new[] { ("worst", score.WorstCommits), ("best", score.BestCommits) })
+            {
+                Assert.Equal(targets.Select(c => c.Commit.Id), data.RootElement.GetProperty(role + "CommitIds").EnumerateArray().Select(x => x.GetString()));
+                Assert.Equal(targets.Select(c => c.Commit.Id), schema.GetProperty("properties").GetProperty(role)
+                    .GetProperty("items").GetProperty("properties").GetProperty("commitId").GetProperty("enum").EnumerateArray().Select(x => x.GetString()));
+            }
+            var content = JsonSerializer.Serialize(new { roast = "Krampus rings.", penance = "Label parcels.",
+                worst = score.WorstCommits.Select(c => new { commitId = c.Commit.Id, comment = "A mystery parcel." }),
+                best = score.BestCommits.Select(c => new { commitId = c.Commit.Id, comment = "Santa appreciates this label." }) });
+            return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } })) };
+        });
+        var result = await new RoastService(new HttpClient(handler), new Auth(new(true), "test-only-placeholder")).RoastAsync("test", score);
+        Assert.Equal(1, handler.Count);
+        Assert.Equal(3, result.CommitComments!.Count);
+        Assert.Equal(3, result.BestCommitComments!.Count);
+        Assert.Equal(originalPoints, score.WorstCommits.Concat(score.BestCommits).Select(c => c.NaughtyPoints));
+    }
+
+    [Fact]
     public async Task Invalid_ai_response_retries_once_then_falls_back()
     {
         var handler = new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)

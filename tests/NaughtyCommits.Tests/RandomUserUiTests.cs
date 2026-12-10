@@ -17,6 +17,42 @@ namespace NaughtyCommits.Tests;
 public sealed class RandomUserUiTests
 {
     [Fact]
+    public async Task Both_voices_render_original_numeric_scores_and_label_each_partial_santa_fallback()
+    {
+        var traffic = new Traffic();
+        await WithHome(traffic, async (home, root) =>
+        {
+            var score = new CommitScoringService().Score([
+                ScoringTests.Commit("fix", "bad"), ScoringTests.Commit("Update routes", "mid"),
+                ScoringTests.Commit("docs: winter ledger", "nice")]);
+            var verdict = new RoastVerdict("Krampus speaks.", "Label parcels.", false,
+                score.WorstCommits.Select(c => new RoastCommitComment(c.Commit.Id, "Krampus evidence.")).ToArray(),
+                score.BestCommits.Select(c => new RoastCommitComment(c.Commit.Id, "Santa evidence.")).ToArray());
+            var report = new AuditReport("example", score, verdict, DateTimeOffset.UtcNow, CommitSource.Search);
+            Set(home, "report", report);
+            await home.RenderAsync();
+            var html = root.ToHtmlString();
+            Assert.Equal(6, System.Text.RegularExpressions.Regex.Matches(html, "class=\"commit-score\"").Count);
+            foreach (var points in new[] { 55, 10, 0 })
+            {
+                Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, $"Naughty score: {points}/100").Count);
+                Assert.Contains($"aria-label=\"Naughty score: {points} out of 100\"", html);
+            }
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(html, "Live AI Santa comment").Count);
+            Assert.DoesNotContain("Local rules-based Santa comment", html);
+            Set(home, "report", report with { Verdict = verdict with { BestCommitComments = verdict.BestCommitComments!.Take(1).ToArray() } });
+            await home.RenderAsync();
+            html = root.ToHtmlString();
+            Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "Live AI Santa comment"));
+            Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(html, "Local rules-based Santa comment").Count);
+            Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(html, "Live AI comment").Count);
+            Assert.Contains("AI comments: Krampus 3/3; Santa 1/3", html);
+            Assert.Equal(0, traffic.Searches);
+            Assert.Equal(0, traffic.AiRequests);
+        });
+    }
+
+    [Fact]
     public async Task Santa_renders_same_sample_as_plain_text_without_extra_requests()
     {
         var traffic = new Traffic();

@@ -83,9 +83,12 @@ Reload the app to fetch a fresh sample.
 Alongside them, **Santa’s rebuttal** shows up to three **lowest-scoring** nonmerge
 messages from that same sample, ascending by points with input-order ties.
 Both lists can overlap, especially with ties or small samples. Santa’s concise
-comments are always local rules-based counterpoints: earned descriptive/prefix
+comments use the same optional OpenRouter request as Krampus, with separately
+labeled local rules-based fallbacks when AI is off, unavailable, or omits a valid
+comment. Both voices use evidence: earned descriptive/prefix
 credits, or honest “least naughty in this batch” mercy—not claims about ability.
-There is no extra fetch, AI request, or separate score; the offline demo includes
+Both card lists show the same deterministic C# **Naughty score /100** (lower is
+nicer, including Santa's cards). There is no extra fetch, AI request, or separate score; the offline demo includes
 Santa too. An empty eligible sample displays no invented commits.
 
 The authoritative rules and full profanity list are in
@@ -144,15 +147,16 @@ cache reuse and zero-network offline demo (target the local build):
 APP_URL=http://127.0.0.1:5189/naughty-commits/ TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/browser-santa.cjs
 ```
 
-Release verification: 132 unit cases and Release publish pass. The Santa, random-user
+Release verification: 140 unit cases and Release publish pass. The Santa, random-user
 and AI regression browsers use intercepted endpoints, not live inference.
 Headless Chromium
 verified a real public GitHub audit without a key, zero-network demo, mobile
 layout, offline reload/navigation, callback cleanup, and no PWA installability
-errors. Three authorized real-provider browser audits of the patched local build
-each returned HTTP 200, three known AI comments, no local fallbacks and zero
-reasoning tokens. All selected the same free model; cross-model diversity has
-not been verified.
+errors. The dual-voice change additionally passed one authorized real-provider
+browser audit: one request, HTTP 200, three Krampus and three Santa AI comments,
+zero local fallbacks, and both independent prose budgets satisfied.
+The free router selected `nvidia/nemotron-3.5-super-vl:free`; cross-model diversity
+has not been verified.
 A real OAuth exchange and OS-level app installation have not been verified.
 
 ### Optional authorized live AI check
@@ -180,7 +184,7 @@ it creates no screenshots or traces. It is not run by the deployment workflow.
 This command makes a real provider request:
 
 ```sh
-TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" MAX_INFERENCE_ATTEMPTS=1 node tests/live-ai-check.cjs
+TMPDIR="$PWD/artifacts/browser-runtime" PLAYWRIGHT_BROWSERS_PATH="$PWD/artifacts/browsers" node tests/live-ai-check.cjs
 ```
 
 Set `APP_URL` to target a separately published patched build. Browser/runtime
@@ -194,7 +198,7 @@ command arguments or environment variables.
   indexing, empty histories, network failures and public API rate limits apply.
 - [Local scoring](#how-commit-scoring-works) is deterministic entertainment, not a
   judgment of developer quality. OpenRouter does not assign scores.
-- Optional AI sends at most three selected public commit messages, repository-
+- Optional AI sends at most six unique selected public commit messages, repository-
   qualified commit IDs, scores and rule reasons to **OpenRouter**. Enable it only if comfortable with OpenRouter and
   the selected model provider receiving that data. Without AI, a built-in roast
   is available. The fictional demo never needs network/API credentials.

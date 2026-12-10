@@ -78,7 +78,8 @@ public sealed record RoastVerdict(
     string Roast,
     string Penance,
     bool IsFallback,
-    IReadOnlyList<RoastCommitComment>? CommitComments = null);
+    IReadOnlyList<RoastCommitComment>? CommitComments = null,
+    IReadOnlyList<RoastCommitComment>? BestCommitComments = null);
 
 public sealed record AuditReport(
     string Username,

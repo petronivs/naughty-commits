@@ -6,7 +6,8 @@ namespace NaughtyCommits.Services;
 
 public static class AiResponseParser
 {
-    public static RoastVerdict Parse(string content, IReadOnlyList<CommitRecord> allowedCommits)
+    public static RoastVerdict Parse(string content, IReadOnlyList<CommitRecord> allowedCommits,
+        IReadOnlyList<CommitRecord>? allowedBestCommits = null)
     {
         if (string.IsNullOrWhiteSpace(content) || content.Length > 24000) throw new JsonException("Invalid verdict length.");
         var json = content.Trim();
@@ -32,11 +33,31 @@ public static class AiResponseParser
         {
             if (entry.ValueKind != JsonValueKind.Object) throw new JsonException("Invalid commit comment.");
             var id = Required(entry, "commitId");
+            if (!allowed.Contains(id) || seen.Contains(id) || comments.Count >= 3) continue;
             var comment = Text(entry, "comment", 15);
-            if (allowed.Contains(id) && seen.Add(id) && comments.Count < 3)
-                comments.Add(new(id, comment));
+            seen.Add(id);
+            comments.Add(new(id, comment));
         }
-        return new(roast, penance, false, comments);
+        var bestComments = new List<RoastCommitComment>();
+        if (root.TryGetProperty("best", out var best) && best.ValueKind == JsonValueKind.Array)
+        {
+            var allowedBest = (allowedBestCommits ?? []).Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+            var seenBest = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in best.EnumerateArray())
+            {
+                try
+                {
+                    if (entry.ValueKind != JsonValueKind.Object) continue;
+                    var id = Required(entry, "commitId");
+                    if (!allowedBest.Contains(id) || seenBest.Contains(id) || bestComments.Count >= 3) continue;
+                    var comment = Text(entry, "comment", 20);
+                    seenBest.Add(id);
+                    bestComments.Add(new(id, comment));
+                }
+                catch (JsonException) { /* A malformed Santa comment must not discard Krampus's verdict. */ }
+            }
+        }
+        return new(roast, penance, false, comments, bestComments);
     }
 
     private static string Required(JsonElement element, string name)

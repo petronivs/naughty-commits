@@ -93,9 +93,9 @@
             <span class="status-dot" aria-hidden="true"></span>
             <span>@SourceLabel(result.Source) · @(result.Source == CommitSource.Demo ? "Canned demo verdict · no network" : result.Verdict.IsFallback ? "Built-in template roast · not live AI" : "Live AI roast via OpenRouter")</span>
         </div>
-        @if (result.Source != CommitSource.Demo && !result.Verdict.IsFallback && AiCommentCount(result) < result.Score.WorstCommits.Count)
+        @if (result.Source != CommitSource.Demo && !result.Verdict.IsFallback && (AiCommentCount(result) < result.Score.WorstCommits.Count || SantaAiCommentCount(result) < result.Score.BestCommits.Count))
         {
-            <p class="notice" role="status">AI comments: @AiCommentCount(result)/@result.Score.WorstCommits.Count. Others are local.</p>
+            <p class="notice" role="status">AI comments: Krampus @AiCommentCount(result)/@result.Score.WorstCommits.Count; Santa @SantaAiCommentCount(result)/@result.Score.BestCommits.Count. Others are local.</p>
         }
         @if (result.Source != CommitSource.Demo && result.Verdict.IsFallback && useAi && hasApiKey)
         {
@@ -117,6 +117,7 @@
                         else { <span>@ShortSha(scored.Commit.Sha)</span> }
                     </div>
                     <p class="commit-message">“@scored.Commit.FirstLine”</p>
+                    <p class="commit-score" aria-label="@($"Naughty score: {scored.NaughtyPoints} out of 100")">Naughty score: @scored.NaughtyPoints/100</p>
                     <div class="reason-list">@foreach (var reason in scored.Reasons) { <span class="reason">@reason</span> }</div>
                     <p class="krampus-comment"><span aria-hidden="true">↳</span> @CommentFor(result, scored)</p>
                     @if (result.Source != CommitSource.Demo)
@@ -147,8 +148,9 @@
                             else { <span>@ShortSha(scored.Commit.Sha)</span> }
                         </div>
                         <p class="commit-message">“@scored.Commit.FirstLine”</p>
-                        <p class="santa-comment">@scored.Comment</p>
-                        <span class="fine-print">Local rules-based Santa comment</span>
+                        <p class="commit-score" aria-label="@($"Naughty score: {scored.NaughtyPoints} out of 100")">Naughty score: @scored.NaughtyPoints/100</p>
+                        <p class="santa-comment">@SantaCommentFor(result, scored)</p>
+                        <span class="fine-print">@(HasSantaAiComment(result, scored) ? "Live AI Santa comment" : "Local rules-based Santa comment")</span>
                     </li>
                 }
             </ol>
@@ -448,6 +450,14 @@
         !current.Verdict.IsFallback && current.Verdict.CommitComments?.Any(comment =>
             comment.CommitId == commit.Commit.Id && !string.IsNullOrWhiteSpace(comment.Comment)) == true;
     private static int AiCommentCount(AuditReport current) => current.Score.WorstCommits.Count(commit => HasAiComment(current, commit));
+    private static string SantaCommentFor(AuditReport current, ScoredCommit commit) =>
+        HasSantaAiComment(current, commit)
+            ? current.Verdict.BestCommitComments!.First(comment => comment.CommitId == commit.Commit.Id && !string.IsNullOrWhiteSpace(comment.Comment)).Comment
+            : commit.Comment;
+    private static bool HasSantaAiComment(AuditReport current, ScoredCommit commit) =>
+        current.Source != CommitSource.Demo && !current.Verdict.IsFallback && current.Verdict.BestCommitComments?.Any(comment =>
+            comment.CommitId == commit.Commit.Id && !string.IsNullOrWhiteSpace(comment.Comment)) == true;
+    private static int SantaAiCommentCount(AuditReport current) => current.Score.BestCommits.Count(commit => HasSantaAiComment(current, commit));
     private static string SourceLabel(CommitSource source) => source switch { CommitSource.Demo => "Source: fictional commits", CommitSource.Search => "Source: GitHub commit search", CommitSource.RepositoryFallback => "Source: public repository fallback", _ => "Source: public commits" };
     private static string ErrorTitle(AuditErrorKind kind) => kind switch { AuditErrorKind.InvalidUsername => "A proper name for the ledger, please.", AuditErrorKind.UnknownUser => "This sinner eludes the ledger.", AuditErrorKind.NoCommits => "No public evidence to weigh.", AuditErrorKind.RateLimited => "Even Krampus must wait his turn.", AuditErrorKind.Offline => "The winter has severed our connection.", _ => "A snag in the tribunal." };
 

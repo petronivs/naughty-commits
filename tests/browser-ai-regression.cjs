@@ -48,6 +48,10 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         assert.deepEqual(evidence.map(commit => commit.commitId).sort(),
             ["test/repo:commit0", "test/repo:commit1", "test/repo:commit2"]);
         const schema = body.response_format.json_schema.schema;
+        const targets = JSON.parse(body.messages[1].content);
+        assert.deepEqual(schema.properties.best.items.properties.commitId.enum, targets.bestCommitIds);
+        assert.equal(schema.properties.best.minItems, 3);
+        assert.ok(schema.required.includes("best"));
         assert.deepEqual(schema.properties.worst.items.properties.commitId.enum.slice().sort(),
             evidence.map(commit => commit.commitId).sort());
         assert.equal(schema.properties.worst.minItems, evidence.length);
@@ -55,7 +59,12 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         if (aiRequests === 2) return route.fulfill({ status: 401, headers, json: { error: "Rejected" } });
         const worst = (aiRequests === 3 ? evidence.slice(0, 1) : evidence)
             .map((commit, index) => ({ commitId: commit.commitId, comment: `Mock oracle evidence number ${index + 1}.` }));
-        const content = JSON.stringify({ roast: "Mock oracle has inspected these parcels.", penance: "Label the next delivery clearly.", worst });
+        const best = (aiRequests === 3 ? targets.bestCommitIds.slice(0, 1) : targets.bestCommitIds)
+            .map((commitId, index) => ({ commitId, comment: `Santa appreciates parcel label ${index + 1}.` }));
+        if (aiRequests === 3) best.push({ commitId: "unknown", comment: "Not evidence." },
+            { commitId: best[0].commitId, comment: "Duplicate." });
+        const content = JSON.stringify({ roast: "Mock oracle has inspected these parcels.", penance: "Label the next delivery clearly.", worst,
+            ...(aiRequests === 4 ? {} : { best }) });
         return route.fulfill({ status: 200, headers, json: { choices: [{ message: { content } }] } });
     });
     try {
@@ -80,6 +89,13 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         assert.equal(githubRequests, 1, "Same-user rerun must reuse cached GitHub evidence");
         assert.equal(aiRequests, 1);
         assert.equal(await page.getByText("Live AI comment", { exact: true }).count(), 3);
+        assert.equal(await page.locator(".santa-evidence").getByText("Live AI Santa comment", { exact: true }).count(), 3);
+        assert.equal(await page.locator(".santa-evidence").getByText("Local rules-based Santa comment", { exact: true }).count(), 0);
+        assert.deepEqual(await page.locator(".krampus-evidence .commit-score").allTextContents(),
+            ["Naughty score: 55/100", "Naughty score: 25/100", "Naughty score: 0/100"]);
+        assert.deepEqual(await page.locator(".santa-evidence .commit-score").allTextContents(),
+            ["Naughty score: 0/100", "Naughty score: 25/100", "Naughty score: 55/100"]);
+        assert.equal(await page.locator(".commit-score[aria-label^='Naughty score:']").count(), 6);
         assert.match(await page.locator(".verdict-topline").innerText(), /Cached GitHub evidence/);
         await page.getByRole("button", { name: /Face Krampus/ }).click();
         await page.getByRole("button", { name: "Retry AI using cached GitHub evidence", exact: true }).waitFor();
@@ -88,23 +104,32 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "../artifacts/brow
         assert.equal(githubRequests, 1);
         assert.equal(aiRequests, 2);
         await page.getByRole("button", { name: "Retry AI using cached GitHub evidence", exact: true }).click();
-        await page.getByText("AI comments: 1/3. Others are local.", { exact: true }).waitFor();
+        await page.getByText("AI comments: Krampus 1/3; Santa 1/3. Others are local.", { exact: true }).waitFor();
         assert.equal(await page.getByText("Live AI comment", { exact: true }).count(), 1);
         assert.equal(await page.getByText("Local rules-based comment", { exact: true }).count(), 2);
+        assert.equal(await page.getByText("Live AI Santa comment", { exact: true }).count(), 1);
+        assert.equal(await page.getByText("Local rules-based Santa comment", { exact: true }).count(), 2);
         assert.equal(githubRequests, 1);
         assert.equal(aiRequests, 3);
+        await page.getByRole("button", { name: /Face Krampus/ }).click();
+        await page.getByText("AI comments: Krampus 3/3; Santa 0/3. Others are local.", { exact: true }).waitFor();
+        assert.equal(await page.getByText("Live AI comment", { exact: true }).count(), 3);
+        assert.equal(await page.getByText("Live AI Santa comment", { exact: true }).count(), 0);
+        assert.equal(await page.getByText("Local rules-based Santa comment", { exact: true }).count(), 3);
+        assert.equal(githubRequests, 1);
+        assert.equal(aiRequests, 4);
         await context.setOffline(true);
         await page.getByRole("button", { name: /Try a demo sinner/ }).click();
         await page.locator(".report-provenance").filter({ hasText: "Canned demo verdict" }).waitFor();
         assert.equal(githubRequests, 1);
-        assert.equal(aiRequests, 3, "Demo with an enabled stored key must remain zero-network");
+        assert.equal(aiRequests, 4, "Demo with an enabled stored key must remain zero-network");
         await context.setOffline(false);
         await page.getByRole("button", { name: "Disconnect & disable AI", exact: true }).click();
         await page.getByText("No key required", { exact: true }).waitFor();
         assert.ok(await page.evaluate(() => sessionStorage.getItem("naughty-commits.openrouter.key") === null));
         assert.deepEqual(errors, []);
         console.log(JSON.stringify({ mockedAi: "save-enables-same-user-rerun", githubRequests, aiRequests,
-            outcomes: ["success", "actionable-401", "partial-comments-labeled"], enabledKeyOfflineDemo: "zero-network",
+            outcomes: ["success", "actionable-401", "partial-comments-labeled", "missing-best-local-fallback"], enabledKeyOfflineDemo: "zero-network",
             disconnect: "key-cleared", browserErrors: errors.length }));
     } finally {
         await browser.close();

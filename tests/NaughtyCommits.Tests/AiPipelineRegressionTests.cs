@@ -258,7 +258,7 @@ public sealed class AiPipelineRegressionTests
             await home.RenderAsync();
             var html = root.ToHtmlString();
             Assert.Contains("Key stored", html);
-            Assert.Contains("AI comments: 0/3", html);
+            Assert.Contains("AI comments: Krampus 0/3; Santa 0/3", html);
             Assert.Contains("Local rules-based comment", html);
             Assert.DoesNotContain("Live AI comment", html);
             Assert.Equal(1, handler.Count);
